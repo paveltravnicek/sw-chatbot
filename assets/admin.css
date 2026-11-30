@@ -1,0 +1,264 @@
+/* ============================================================
+   Chatbot – administrace (SW Design System)
+   Jen vrstva nad WordPressem: fonty ani základní styly se nepřepisují.
+   ============================================================ */
+
+.swc-wrap {
+	--swc-blue: #03478A;
+	--swc-blue-2: #1672bf;
+	--swc-radius: 18px;
+	--swc-line: #e6e7ea;
+	--swc-muted: #787c82;
+	max-width: none;
+	margin: 0;
+}
+
+/* ---------- Hero ---------- */
+
+.swc-hero {
+	position: relative;
+	overflow: hidden;
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 1.5rem;
+	margin: 0 0 24px -20px;
+	padding: 40px;
+	background: linear-gradient(115deg, #033f7d 0%, #0a5ca5 60%, var(--swc-blue-2) 100%);
+	color: #fff;
+}
+.swc-hero-deco {
+	position: absolute;
+	right: -100px;
+	top: 50%;
+	transform: translateY(-50%);
+	width: 420px;
+	height: 420px;
+	border-radius: 50%;
+	background: rgba(255, 255, 255, 0.07);
+	pointer-events: none;
+}
+.swc-hero-main { position: relative; z-index: 1; min-width: 0; }
+.swc-badge {
+	display: inline-block;
+	font-size: 0.74rem;
+	font-weight: 700;
+	letter-spacing: 0.13em;
+	text-transform: uppercase;
+	padding: 0.36rem 0.9rem;
+	border-radius: 999px;
+	background: rgba(255, 255, 255, 0.16);
+	margin-bottom: 1rem;
+}
+.swc-wrap .swc-hero-title {
+	margin: 0 0 12px;
+	padding: 0;
+	color: #fff;
+	font-size: 36px;
+	font-weight: 800;
+	line-height: 1.1;
+	letter-spacing: -0.02em;
+}
+.swc-hero-sub { margin: 0 0 1rem; max-width: 46rem; opacity: 0.9; font-size: 1rem; line-height: 1.5; }
+.swc-hero-version {
+	position: relative;
+	z-index: 1;
+	flex: 0 0 auto;
+	text-align: right;
+	min-width: 138px;
+	padding: 1.1rem 1.4rem;
+	border: 1px solid rgba(255, 255, 255, 0.28);
+	border-radius: 16px;
+	background: rgba(255, 255, 255, 0.09);
+}
+.swc-hero-version-num { display: block; font-size: 22px; font-weight: 800; line-height: 1; }
+.swc-hero-version-label {
+	display: block;
+	margin-top: 0.45rem;
+	font-size: 0.66rem;
+	letter-spacing: 0.11em;
+	text-transform: uppercase;
+	opacity: 0.85;
+}
+
+/* ---------- Pill licence ---------- */
+
+.swc-pill {
+	display: inline-block;
+	padding: 0.35rem 0.85rem;
+	border-radius: 999px;
+	font-size: 0.82rem;
+	font-weight: 700;
+	white-space: nowrap;
+}
+.swc-pill--ok { background: #e6f6ee; color: #1d7a52; }
+.swc-pill--trial { background: #fdf3dc; color: #8a5a00; }
+.swc-pill--off { background: #fdecec; color: #b32d2e; }
+
+/* ---------- Obsah pod herem ---------- */
+
+.swc-inner { padding: 0 40px 24px 20px; }
+
+/* Oznámení WordPressu a jiných pluginů: WP je přesune za .wp-header-end – tedy sem, pod hero. */
+.swc-page-notices .wp-header-end { display: none; }
+.swc-page-notices .notice,
+.swc-page-notices .error,
+.swc-page-notices .updated {
+	margin: 0 0 1rem !important;
+	border-radius: 12px;
+	border-top: 1px solid var(--swc-line);
+	border-right: 1px solid var(--swc-line);
+	border-bottom: 1px solid var(--swc-line);
+	box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
+}
+
+.swc-inline-notice {
+	padding: 0.9rem 1.2rem;
+	border-radius: 12px;
+	margin: 0 0 1.5rem;
+	background: #fff;
+	border: 1px solid var(--swc-line);
+	border-left: 4px solid #1d9e75;
+	box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
+}
+.swc-inline-notice--warn { border-left-color: #d9a300; }
+.swc-inline-notice a { margin-left: 0.4rem; font-weight: 600; }
+
+/* ---------- Záložky ---------- */
+
+.swc-tabs {
+	display: flex;
+	align-items: center;
+	gap: 0;
+	border-bottom: 1px solid var(--swc-line);
+	margin: 0 0 24px;
+	overflow-x: auto;
+}
+.swc-wrap .swc-tab {
+	display: inline-flex;
+	align-items: center;
+	padding: 10px 18px;
+	font-size: 13px;
+	font-weight: 500;
+	color: var(--swc-muted);
+	text-decoration: none;
+	border-bottom: 2px solid transparent;
+	margin-bottom: -1px;
+	white-space: nowrap;
+	transition: color 0.15s, border-color 0.15s;
+}
+.swc-wrap .swc-tab:hover { color: #1d2327; }
+.swc-wrap .swc-tab:focus { box-shadow: none; outline: 2px solid var(--swc-blue-2); outline-offset: -2px; }
+.swc-wrap .swc-tab.is-active { color: var(--swc-blue); border-bottom-color: var(--swc-blue); font-weight: 600; }
+
+/* ---------- Karty ---------- */
+
+.swc-card {
+	background: #fff;
+	border: 1px solid var(--swc-line);
+	border-radius: var(--swc-radius);
+	box-shadow: 0 4px 18px rgba(0, 0, 0, 0.04);
+	padding: 1.6rem 1.8rem;
+	margin-bottom: 1.5rem;
+}
+.swc-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-bottom: 1.1rem; }
+.swc-card-head h2, .swc-blank h2 { margin: 0 0 0.25rem; font-size: 1.05rem; font-weight: 700; color: #1d2327; }
+.swc-card-sub { margin: 0; color: var(--swc-muted); font-size: 0.9rem; }
+.swc-blank { text-align: center; padding: 2.5rem 1.8rem; border-style: dashed; }
+.swc-blank p { max-width: 36rem; margin: 0.5rem auto 0; }
+
+/* ---------- Formuláře ---------- */
+
+.swc-fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.swc-fieldset:disabled .swc-card { opacity: 0.75; }
+.swc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 1.5rem; margin-bottom: 1rem; }
+.swc-field { margin-bottom: 1rem; }
+.swc-field:last-child { margin-bottom: 0; }
+.swc-label { display: block; font-weight: 600; margin-bottom: 0.4rem; color: #1d2327; }
+.swc-wrap .swc-input {
+	width: 100%;
+	max-width: 520px;
+	min-height: 42px;
+	padding: 0 0.85rem;
+	border: 1px solid #d7d8db;
+	border-radius: 10px;
+	background-color: #fff;
+	box-shadow: none;
+}
+.swc-wrap .swc-textarea { max-width: none; padding: 0.6rem 0.85rem; line-height: 1.5; }
+.swc-wrap .swc-input:focus { border-color: var(--swc-blue); box-shadow: 0 0 0 1px var(--swc-blue); outline: none; }
+.swc-radios { display: flex; gap: 1.5rem; min-height: 42px; align-items: center; }
+.swc-radios label { display: inline-flex; align-items: center; gap: 0.4rem; }
+
+.swc-volby { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.8rem; margin-bottom: 1.2rem; }
+.swc-volba {
+	display: flex;
+	gap: 0.6rem;
+	align-items: flex-start;
+	padding: 0.9rem 1rem;
+	border: 1px solid var(--swc-line);
+	border-radius: 14px;
+	cursor: pointer;
+}
+.swc-volba:has(input:checked) { border-color: var(--swc-blue); background: #f3f7fc; }
+.swc-volba input { margin-top: 0.2rem; }
+.swc-volba-popis { display: block; margin-top: 0.25rem; color: var(--swc-muted); font-size: 0.85rem; line-height: 1.45; }
+
+/* Přepínač */
+.swc-switch-row { display: inline-flex; align-items: center; gap: 0.7rem; cursor: pointer; font-weight: 600; color: #1d2327; margin: 0.3rem 0 0.5rem; }
+.swc-switch { position: relative; display: inline-block; width: 38px; height: 20px; flex: 0 0 auto; }
+.swc-switch input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; z-index: 1; }
+.swc-slider { position: absolute; inset: 0; background: #ccd0d4; transition: 0.2s; border-radius: 999px; }
+.swc-slider:before {
+	content: "";
+	position: absolute;
+	height: 16px;
+	width: 16px;
+	left: 2px;
+	top: 2px;
+	background: #fff;
+	transition: 0.2s;
+	border-radius: 50%;
+	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+.swc-switch input:checked + .swc-slider { background: var(--swc-blue); }
+.swc-switch input:checked + .swc-slider:before { transform: translateX(18px); }
+.swc-switch input:focus-visible + .swc-slider { outline: 2px solid var(--swc-blue-2); outline-offset: 2px; }
+
+.swc-actions { margin: 0 0 1.5rem; }
+.swc-wrap .swc-btn { min-height: 40px; border-radius: 10px; display: inline-flex; align-items: center; }
+
+/* ---------- Licence a využití ---------- */
+
+.swc-licence-grid {
+	display: grid;
+	grid-template-columns: repeat(3, 1fr);
+	gap: 1.5rem;
+	padding-top: 1.2rem;
+	border-top: 1px solid var(--swc-line);
+}
+.swc-licence-item { display: flex; flex-direction: column; gap: 0.35rem; }
+.swc-licence-label { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--swc-muted); }
+.swc-licence-value { font-size: 1.02rem; font-weight: 700; color: #1d2327; }
+.swc-licence-note { margin: 1.2rem 0 0; padding-top: 1.1rem; border-top: 1px solid var(--swc-line); color: #646970; }
+.swc-licence-form { margin-top: 1.2rem; padding-top: 1.1rem; border-top: 1px solid var(--swc-line); }
+.swc-licence-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.swc-wrap .swc-input--klic { max-width: 360px; font-family: Consolas, Monaco, monospace; letter-spacing: 0.03em; }
+.swc-licence-overit { margin-top: 0.8rem; }
+
+.swc-vyuziti { margin: 0 0 0.6rem; font-size: 1rem; }
+.swc-bar { height: 10px; border-radius: 99px; background: var(--swc-line); overflow: hidden; margin-bottom: 0.7rem; }
+.swc-bar > span { display: block; height: 100%; background: var(--swc-blue); border-radius: 99px; }
+.swc-bar.is-warn > span { background: #d9a300; }
+.swc-bar.is-full > span { background: #b32d2e; }
+
+/* ---------- Mobil ---------- */
+
+@media (max-width: 782px) {
+	.swc-hero { flex-direction: column; margin: 0 0 20px -10px; padding: 24px; }
+	.swc-hero-version { align-self: flex-start; text-align: left; }
+	.swc-inner { padding: 0 12px 20px 10px; }
+	.swc-card { padding: 1.2rem; }
+	.swc-card-head { flex-direction: column; }
+	.swc-grid, .swc-volby, .swc-licence-grid { grid-template-columns: 1fr; }
+}

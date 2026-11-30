@@ -1,0 +1,218 @@
+<?php
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * Licence chatbota: licenční klíč a poslední známý stav z Agenta.
+ *
+ * Stav se zjišťuje check-inem (kchat/v1/stav) – po uložení klíče, tlačítkem „Ověřit teď“
+ * a dvakrát denně cronem. Check-in zároveň předá Agentovi e-mail pro upozornění a verzi
+ * pluginu. Každá odpověď chatu stav taky obnoví (od další fáze).
+ *
+ * Bez platné licence je administrace jen pro čtení a widget ukáže jen kontaktní formulář.
+ * Když Agent není dostupný, platí poslední známý stav – ale jen do konce známé platnosti.
+ */
+class SWC_Licence {
+
+	const OPTION    = 'swc_licence';
+	const CRON_HOOK = 'swc_licence_checkin';
+
+	private static $instance = null;
+
+	public static function instance() {
+		if ( null === self::$instance ) {
+			self::$instance = new self();
+		}
+		return self::$instance;
+	}
+
+	private function __construct() {
+		add_action( self::CRON_HOOK, array( $this, 'checkin' ) );
+	}
+
+	public static function schedule_cron() {
+		if ( ! wp_next_scheduled( self::CRON_HOOK ) ) {
+			wp_schedule_event( time() + 5 * MINUTE_IN_SECONDS, 'twicedaily', self::CRON_HOOK );
+		}
+	}
+
+	public static function clear_cron() {
+		$ts = wp_next_scheduled( self::CRON_HOOK );
+		if ( $ts ) {
+			wp_unschedule_event( $ts, self::CRON_HOOK );
+		}
+	}
+
+	/* ---------- Uložený stav ---------- */
+
+	private static function vychozi() {
+		return array(
+			'klic'          => '',
+			'stav'          => 'chybi',   // chybi | ok | bez_licence | nedostupne
+			'licence'       => '',        // zkusebni | aktivni | vyprsela | vypnuta (z Agenta)
+			'duvod'         => '',
+			'platnost_do'   => '',        // ISO 8601 (UTC)
+			'platnost_text' => '',
+			'balicek'       => '',
+			'vyuziti'       => array(),
+			'overeno'       => 0,         // poslední pokus o spojení
+			'uspech'        => 0,         // poslední úspěšná odpověď Agenta
+		);
+	}
+
+	public static function get() {
+		$s = get_option( self::OPTION, array() );
+		return wp_parse_args( is_array( $s ) ? $s : array(), self::vychozi() );
+	}
+
+	private static function uloz( array $s ) {
+		update_option( self::OPTION, $s, false );
+	}
+
+	public static function klic() {
+		return (string) self::get()['klic'];
+	}
+
+	/** Klíč pro zobrazení – jen začátek a konec, celý se do stránky nevypisuje. */
+	public static function klic_maskovany() {
+		$k = self::klic();
+		if ( strlen( $k ) < 12 ) {
+			return $k;
+		}
+		return substr( $k, 0, 4 ) . str_repeat( '•', 8 ) . substr( $k, -6 );
+	}
+
+	/**
+	 * Smí bot odpovídat? Licence zkušební nebo aktivní a známá platnost ještě neuplynula.
+	 * Řídí read-only administrace i to, jestli widget nabídne chat, nebo jen formulář.
+	 */
+	public static function je_platna() {
+		$s = self::get();
+		if ( '' === $s['klic'] || ! in_array( $s['licence'], array( 'zkusebni', 'aktivni' ), true ) ) {
+			return false;
+		}
+		$do = $s['platnost_do'] ? strtotime( $s['platnost_do'] ) : 0;
+		return $do > time();
+	}
+
+	/** Pill v hero: [text, modifikátor]. */
+	public static function pill() {
+		$s = self::get();
+		if ( '' === $s['klic'] ) {
+			return array( 'Bez licence', 'off' );
+		}
+		if ( self::je_platna() ) {
+			return 'zkusebni' === $s['licence'] ? array( 'Zkušební licence', 'trial' ) : array( 'Licence aktivní', 'ok' );
+		}
+		$map = array( 'vyprsela' => 'Licence vypršela', 'vypnuta' => 'Licence pozastavená' );
+		return array( isset( $map[ $s['licence'] ] ) ? $map[ $s['licence'] ] : 'Licence neplatná', 'off' );
+	}
+
+	/* ---------- Check-in ---------- */
+
+	/** Uloží nový klíč a hned ho ověří. Vrací stav po ověření. */
+	public static function nastav_klic( $klic ) {
+		$klic = strtoupper( preg_replace( '/[^A-Za-z0-9-]/', '', (string) $klic ) );
+		$s = self::vychozi();
+		$s['klic'] = $klic;
+		self::uloz( $s );
+		if ( '' === $klic ) {
+			return self::get();
+		}
+		return self::instance()->checkin();
+	}
+
+	/** Zeptá se Agenta na stav licence (a předá mu e-mail a verzi). */
+	public function checkin() {
+		$s = self::get();
+		if ( '' === $s['klic'] ) {
+			return $s;
+		}
+		$s['overeno'] = time();
+		$odp = SWC_Agent::post(
+			'stav',
+			array(
+				'licence_key' => $s['klic'],
+				'domain'      => SWC_Agent::domena(),
+				'email'       => SWC_Nastaveni::get()['email'],
+				'verze'       => SWC_VERSION,
+			)
+		);
+		if ( null === $odp ) {
+			// Agent nedostupný: necháme poslední známý stav, jen poznačíme pokus.
+			$s['stav'] = 'nedostupne';
+			self::uloz( $s );
+			return $s;
+		}
+		self::zapis_stav( $odp, $s );
+		return self::get();
+	}
+
+	/** Zapíše stav z odpovědi Agenta (check-in i odpověď chatu nesou stejné údaje). */
+	public static function zapis_stav( array $odp, $s = null ) {
+		if ( null === $s ) {
+			$s = self::get();
+		}
+		$s['uspech']  = time();
+		$s['overeno'] = time();
+		if ( isset( $odp['stav'] ) && 'bez_licence' === $odp['stav'] ) {
+			$s['stav']    = 'bez_licence';
+			$s['duvod']   = isset( $odp['duvod'] ) ? sanitize_key( $odp['duvod'] ) : '';
+			$s['licence'] = isset( $odp['licence'] ) ? sanitize_key( $odp['licence'] ) : ( 'klic' === $s['duvod'] || 'domena' === $s['duvod'] ? '' : $s['duvod'] );
+			$s['vyuziti'] = array();
+		} else {
+			$s['stav']  = 'ok';
+			$s['duvod'] = '';
+			if ( isset( $odp['licence'] ) ) {
+				$s['licence'] = sanitize_key( $odp['licence'] );
+			}
+		}
+		if ( array_key_exists( 'platnost_do', $odp ) ) {
+			$s['platnost_do']   = sanitize_text_field( (string) $odp['platnost_do'] );
+			$s['platnost_text'] = isset( $odp['platnost_do_text'] ) ? sanitize_text_field( (string) $odp['platnost_do_text'] ) : '';
+		}
+		if ( isset( $odp['balicek'] ) ) {
+			$s['balicek'] = sanitize_text_field( (string) $odp['balicek'] );
+		}
+		if ( isset( $odp['vyuziti'] ) && is_array( $odp['vyuziti'] ) ) {
+			$v = $odp['vyuziti'];
+			$s['vyuziti'] = array(
+				'pouzito'     => (int) ( isset( $v['pouzito'] ) ? $v['pouzito'] : 0 ),
+				'limit'       => (int) ( isset( $v['limit'] ) ? $v['limit'] : 0 ),
+				'dnes'        => (int) ( isset( $v['dnes'] ) ? $v['dnes'] : 0 ),
+				'denni_limit' => (int) ( isset( $v['denni_limit'] ) ? $v['denni_limit'] : 0 ),
+				'obnova_text' => sanitize_text_field( (string) ( isset( $v['obnova_text'] ) ? $v['obnova_text'] : '' ) ),
+				'zkusebni'    => ! empty( $v['zkusebni'] ),
+			);
+		}
+		self::uloz( $s );
+	}
+
+	/** Lidsky čitelné vysvětlení stavu pro administraci. */
+	public static function popis() {
+		$s = self::get();
+		if ( '' === $s['klic'] ) {
+			return 'Zadejte licenční klíč, který jste dostali od Smart Websites. Bez něj chatbot neodpovídá a návštěvníkům nabízí jen kontaktní formulář.';
+		}
+		if ( 'bez_licence' === $s['stav'] && 'klic' === $s['duvod'] ) {
+			return 'Licenční klíč nebyl nalezen. Zkontrolujte, že je zadaný přesně.';
+		}
+		if ( 'bez_licence' === $s['stav'] && 'domena' === $s['duvod'] ) {
+			return 'Licence patří jiné doméně než ' . SWC_Agent::domena() . '. Pokud se web přesunul, napište nám.';
+		}
+		if ( 'vypnuta' === $s['licence'] ) {
+			return 'Licence je pozastavená. Chatbot nabízí jen kontaktní formulář.';
+		}
+		if ( 'vyprsela' === $s['licence'] || ( $s['platnost_do'] && strtotime( $s['platnost_do'] ) <= time() ) ) {
+			return 'Licence vypršela. Chatbot nabízí jen kontaktní formulář, dokud nebude uhrazená výzva k platbě. Nastavení, znalosti i historie zůstávají.';
+		}
+		if ( 'nedostupne' === $s['stav'] ) {
+			return 'Agenta se teď nepodařilo zastihnout, platí poslední známý stav. Zkusím to znovu později.';
+		}
+		if ( 'zkusebni' === $s['licence'] ) {
+			return 'Běží zkušební období. Po zaplacení výzvy se chatbot přepne na objednaný balíček.';
+		}
+		return '';
+	}
+}
