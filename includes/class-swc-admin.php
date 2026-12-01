@@ -29,6 +29,7 @@ class SWC_Admin {
 		add_action( 'admin_post_swc_klic', array( $this, 'handle_klic' ) );
 		add_action( 'admin_post_swc_overit', array( $this, 'handle_overit' ) );
 		add_action( 'admin_post_swc_zkouska', array( $this, 'handle_zkouska' ) );
+		add_action( 'admin_post_swc_zmena', array( $this, 'handle_zmena' ) );
 		add_action( 'admin_post_swc_vyber', array( $this, 'handle_vyber' ) );
 		add_action( 'admin_post_swc_vzhled', array( $this, 'handle_vzhled' ) );
 		add_action( 'admin_post_swc_reindex', array( $this, 'handle_reindex' ) );
@@ -139,6 +140,32 @@ class SWC_Admin {
 			self::zpet( 'vyuziti', 'Zkušební období je spuštěné. Teď vyberte ve Znalostech, z čeho má chatbot odpovídat.' );
 		}
 		self::zpet( 'vyuziti', isset( $r['message'] ) && '' !== $r['message'] ? $r['message'] : 'Zkušební období se nepodařilo spustit.', 'warn' );
+	}
+
+	/** Změna balíčku: o ceně, doplatku i tom, od kdy změna platí, rozhoduje Agent (plugin ukáže jeho náhled). */
+	public function handle_zmena() {
+		self::opravneni( 'swc_zmena' );
+		$volba = isset( $_POST['volba'] ) ? sanitize_text_field( wp_unslash( $_POST['volba'] ) ) : '';
+		if ( ! preg_match( '/^(\d+):(mesic|rok)$/', $volba, $m ) ) {
+			self::zpet( 'vyuziti', 'Vyberte prosím balíček.', 'warn' );
+		}
+		$odp = SWC_Agent::post(
+			'zmena',
+			array(
+				'licence_key' => SWC_Licence::klic(),
+				'domain'      => SWC_Agent::domena(),
+				'akce'        => 'provest',
+				'balicek_id'  => (int) $m[1],
+				'obdobi'      => $m[2],
+			),
+			30
+		);
+		if ( null === $odp ) {
+			self::zpet( 'vyuziti', 'Spojení se serverem chatbota se nepodařilo. Zkuste to prosím za chvíli.', 'warn' );
+		}
+		SWC_Licence::instance()->checkin();
+		$zprava = isset( $odp['message'] ) ? sanitize_text_field( (string) $odp['message'] ) : '';
+		self::zpet( 'vyuziti', '' !== $zprava ? $zprava : 'Změnu se nepodařilo provést.', ! empty( $odp['ok'] ) ? 'ok' : 'warn' );
 	}
 
 	public function handle_vzhled() {
@@ -603,6 +630,51 @@ class SWC_Admin {
 		<?php
 	}
 
+	/** Karta „Změnit balíček“ – nabídku a náhled každé volby (cena, doplatek, od kdy) posílá Agent. */
+	private function karta_zmena() {
+		$n = SWC_Agent::post(
+			'zmena',
+			array(
+				'licence_key' => SWC_Licence::klic(),
+				'domain'      => SWC_Agent::domena(),
+				'akce'        => 'nabidka',
+			),
+			8
+		);
+		$volby = ( is_array( $n ) && ! empty( $n['ok'] ) && ! empty( $n['volby'] ) && is_array( $n['volby'] ) ) ? $n['volby'] : array();
+		?>
+		<div class="swc-card" id="swc-zmena">
+			<div class="swc-card-head">
+				<div class="swc-card-head-text">
+					<h2>Změnit balíček</h2>
+					<p class="swc-card-sub">Větší balíček platí hned a doplatíte jen rozdíl za zbytek období. Menší balíček a přechod mezi měsíční a roční platbou platí od dalšího období.</p>
+				</div>
+			</div>
+			<?php if ( ! $volby ) : ?>
+				<p class="description">Nabídku balíčků se teď nepodařilo načíst. Zkuste to prosím později.</p>
+			<?php else : ?>
+				<?php foreach ( array( 'doplatek', 'ceka' ) as $k ) : ?>
+					<?php if ( ! empty( $n[ $k ] ) ) : ?><p class="swc-licence-note"><?php echo esc_html( (string) $n[ $k ] ); ?></p><?php endif; ?>
+				<?php endforeach; ?>
+				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="swc-licence-form">
+					<input type="hidden" name="action" value="swc_zmena">
+					<?php wp_nonce_field( 'swc_zmena', 'swc_nonce' ); ?>
+					<label class="swc-label" for="swc-zmena-volba">Balíček</label>
+					<div class="swc-licence-actions">
+						<select id="swc-zmena-volba" name="volba" class="swc-input">
+							<?php foreach ( $volby as $v ) : ?>
+								<option value="<?php echo esc_attr( (int) $v['balicek_id'] . ':' . ( 'rok' === $v['obdobi'] ? 'rok' : 'mesic' ) ); ?>" data-text="<?php echo esc_attr( (string) $v['text'] ); ?>" data-lze="<?php echo ! empty( $v['lze'] ) ? '1' : '0'; ?>" <?php selected( ! empty( $v['aktualni'] ) ); ?>><?php echo esc_html( (string) $v['popisek'] . ( ! empty( $v['aktualni'] ) ? ' (současný)' : '' ) ); ?></option>
+							<?php endforeach; ?>
+						</select>
+						<button type="submit" class="button button-primary swc-btn" id="swc-zmena-btn">Změnit balíček</button>
+					</div>
+					<p class="description" id="swc-zmena-text" aria-live="polite"></p>
+				</form>
+			<?php endif; ?>
+		</div>
+		<?php
+	}
+
 	private function tab_vyuziti() {
 		$s = SWC_Licence::get();
 		$v = $s['vyuziti'];
@@ -669,6 +741,8 @@ class SWC_Admin {
 				</form>
 			<?php endif; ?>
 		</div>
+
+		<?php if ( '' !== $s['klic'] && ! empty( $s['objednano'] ) ) { $this->karta_zmena(); } ?>
 
 		<div class="swc-card">
 			<div class="swc-card-head">

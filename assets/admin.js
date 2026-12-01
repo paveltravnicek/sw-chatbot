@@ -119,3 +119,17 @@
 			} );
 	} );
 } )();
+
+/* Změna balíčku: pod výběrem ukáže náhled od Agenta (cena, doplatek, od kdy změna platí). */
+( function () {
+	var sel = document.getElementById( 'swc-zmena-volba' );
+	if ( ! sel ) { return; }
+	var text = document.getElementById( 'swc-zmena-text' ), btn = document.getElementById( 'swc-zmena-btn' );
+	function ukaz() {
+		var o = sel.options[ sel.selectedIndex ];
+		text.textContent = o ? ( o.getAttribute( 'data-text' ) || '' ) : '';
+		btn.disabled = ! o || o.getAttribute( 'data-lze' ) !== '1';
+	}
+	sel.addEventListener( 'change', ukaz );
+	ukaz();
+} )();
