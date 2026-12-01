@@ -223,7 +223,8 @@ class SWC_Frontend {
 		);
 		if ( null === $odp || empty( $odp['ok'] ) ) {
 			do_action( 'swc_po_zprave', $konv, $dotaz, 'nedostupne', '', $stranka );
-			wp_send_json( array( 'ok' => true, 'stav' => 'nedostupne', 'formular' => true, 'hlaska' => $texty['offline'] ) );
+			// Krátký výpadek: chat zůstává, návštěvník to může zkusit znovu nebo napsat e-mail.
+			wp_send_json( array( 'ok' => true, 'stav' => 'nedostupne', 'hlaska' => $texty['vypadek'] ) );
 		}
 		// Každá odpověď nese aktuální využití a stav licence – plugin si je uloží.
 		SWC_Licence::zapis_stav( $odp );
@@ -239,7 +240,10 @@ class SWC_Frontend {
 		if ( 'mimo' === $stav ) {
 			wp_send_json( array( 'ok' => true, 'stav' => 'mimo', 'text' => $text, 'zamceno' => ! empty( $odp['zamceno'] ), 'formular' => ! empty( $odp['zamceno'] ) ) );
 		}
-		// limit, bez_licence, nedostupne → jen formulář.
+		if ( 'nedostupne' === $stav ) {
+			wp_send_json( array( 'ok' => true, 'stav' => 'nedostupne', 'hlaska' => $texty['vypadek'] ) );
+		}
+		// limit, bez_licence → jen formulář.
 		wp_send_json( array( 'ok' => true, 'stav' => $stav, 'formular' => true, 'hlaska' => $texty['offline'] ) );
 	}
 

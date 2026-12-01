@@ -254,7 +254,7 @@
 			} ).catch( function () { odeslat.disabled = false; chyba.textContent = 'Spojení selhalo. Zkuste to prosím znovu.'; } );
 		} );
 		foot.appendChild( f );
-		setTimeout( function () { try { f.elements.jmeno.focus(); } catch ( e ) {} }, 50 );
+		setTimeout( function () { dolu(); try { f.elements.jmeno.focus(); } catch ( e ) {} }, 50 );
 	}
 
 	function posli() {
@@ -272,7 +272,10 @@
 				// Kdy nabídnout formulář: „Pokusit se vyřešit sám“ a „Aktivně“ hned při „nevím“,
 				// „Vyvážená“ až při druhém „nevím“ (tlačítko Napsat nám má stejně v hlavičce).
 				var nab = !! r.formular && ( ! nevim || CFG.formular !== 'vyvazena' || st.nevim >= 2 );
-				st.zpravy.push( { r: 'a', t: r.text, nab: nab, nevim: nevim, k: r.koncept || '' } ); uloz(); vykresli(); vstup.focus(); return;
+				st.zpravy.push( { r: 'a', t: r.text, nab: nab && ! r.koncept, nevim: nevim, k: r.koncept || '' } ); uloz(); vykresli();
+				// Bot připravil návrh e-mailu: formulář se otevře rovnou s ním, odpověď zůstane nad ním.
+				if ( r.koncept ) { formular( '', r.koncept ); } else { vstup.focus(); }
+				return;
 			}
 			if ( r && r.ok && r.stav === 'mimo' ) {
 				st.zpravy.push( { r: 'a', t: r.text, sys: 1 } ); uloz(); vykresli();
@@ -280,12 +283,14 @@
 				return;
 			}
 			if ( r && r.stav === 'token' ) { start( true ); }
+			// Krátký výpadek (AI neodpověděla, spojení): chat zůstává, s nabídkou e-mailu.
+			if ( r && r.stav === 'nedostupne' ) { st.zpravy.push( { r: 'a', t: r.hlaska || T.vypadek, sys: 1, nab: 1 } ); uloz(); vykresli(); vstup.focus(); return; }
 			uloz(); vykresli();
 			if ( r && r.formular ) { rezim = 'formular'; formular( r.hlaska || T.offline ); }
 			else if ( r && r.hlaska ) { st.zpravy.push( { r: 'i', t: r.hlaska } ); uloz(); vykresli(); }
 		} ).catch( function () {
-			ceka = false; btnSend.disabled = false; vykresli();
-			rezim = 'formular'; formular( T.offline );
+			ceka = false; btnSend.disabled = false;
+			st.zpravy.push( { r: 'a', t: T.vypadek, sys: 1, nab: 1 } ); uloz(); vykresli(); vstup.focus();
 		} );
 	}
 
