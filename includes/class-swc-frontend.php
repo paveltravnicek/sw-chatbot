@@ -232,7 +232,9 @@ class SWC_Frontend {
 		// Historie konverzací (SWC_Konverzace) – texty zůstávají jen v databázi tohoto webu.
 		do_action( 'swc_po_zprave', $konv, $dotaz, $stav, $text, $stranka );
 		if ( in_array( $stav, array( 'ok', 'nevim' ), true ) ) {
-			wp_send_json( array( 'ok' => true, 'stav' => $stav, 'text' => $text, 'formular' => ! empty( $odp['formular'] ) ) );
+			// Návrh zprávy od bota (koncept) se návštěvníkovi předvyplní do e-mailu.
+			$koncept = isset( $odp['koncept'] ) ? trim( mb_substr( sanitize_textarea_field( (string) $odp['koncept'] ), 0, 1000 ) ) : '';
+			wp_send_json( array( 'ok' => true, 'stav' => $stav, 'text' => $text, 'formular' => ! empty( $odp['formular'] ), 'koncept' => $koncept ) );
 		}
 		if ( 'mimo' === $stav ) {
 			wp_send_json( array( 'ok' => true, 'stav' => 'mimo', 'text' => $text, 'zamceno' => ! empty( $odp['zamceno'] ), 'formular' => ! empty( $odp['zamceno'] ) ) );

@@ -28,7 +28,7 @@ class SWC_Nastaveni {
 	public static function formulare() {
 		return array(
 			'zjistit'  => array( 'Pokusit se vyřešit dotaz sám', 'Bot se snaží poradit sám. Formulář nabídne, jen když odpověď neví nebo si o něj návštěvník řekne.' ),
-			'vyvazena' => array( 'Vyvážená komunikace', 'Tlačítko „Napsat nám“ je vždy v hlavičce chatu. Bot formulář nabídne po dvou odpovědích, se kterými nepomohl, a u individuálních dotazů.' ),
+			'vyvazena' => array( 'Vyvážená komunikace', 'Ikona obálky je vždy v hlavičce chatu. Bot e-mail nabídne po dvou odpovědích, se kterými nepomohl, a u individuálních dotazů.' ),
 			'aktivne'  => array( 'Aktivně nabízet e-mail', 'Formulář je vidět hned a bot ho nabízí u každého dotazu na cenu, termín nebo řešení na míru.' ),
 		);
 	}
@@ -37,6 +37,7 @@ class SWC_Nastaveni {
 		return array(
 			'zapnuto'     => 0,
 			'osloveni'    => 'vykani',
+			'vystupovani' => 'my',
 			'ton'         => 'vecny',
 			'instrukce'   => '',
 			'formular'    => 'vyvazena',
@@ -56,6 +57,7 @@ class SWC_Nastaveni {
 		$out = array(
 			'zapnuto'     => empty( $in['zapnuto'] ) ? 0 : 1,
 			'osloveni'    => ( isset( $in['osloveni'] ) && 'tykani' === $in['osloveni'] ) ? 'tykani' : 'vykani',
+			'vystupovani' => ( isset( $in['vystupovani'] ) && 'ja' === $in['vystupovani'] ) ? 'ja' : 'my',
 			'ton'         => ( isset( $in['ton'] ) && isset( self::tony()[ $in['ton'] ] ) ) ? $in['ton'] : $v['ton'],
 			'instrukce'   => isset( $in['instrukce'] ) ? mb_substr( sanitize_textarea_field( (string) $in['instrukce'] ), 0, self::MAX_INSTRUKCE ) : '',
 			'formular'    => ( isset( $in['formular'] ) && isset( self::formulare()[ $in['formular'] ] ) ) ? $in['formular'] : $v['formular'],
@@ -78,7 +80,8 @@ class SWC_Nastaveni {
 		$s = self::get();
 		$t = self::tony();
 		return array(
-			'osloveni'   => $s['osloveni'],
+			'osloveni'    => $s['osloveni'],
+			'vystupovani' => $s['vystupovani'],
 			'ton'        => isset( $t[ $s['ton'] ] ) ? $t[ $s['ton'] ][1] : '',
 			'instrukce'  => $s['instrukce'],
 			'formular'   => $s['formular'],

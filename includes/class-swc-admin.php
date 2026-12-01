@@ -520,6 +520,13 @@ class SWC_Admin {
 						</div>
 					</div>
 					<div class="swc-field">
+						<span class="swc-label" id="swc-vyst">Vystupování</span>
+						<div class="swc-radios" role="radiogroup" aria-labelledby="swc-vyst">
+							<label><input type="radio" name="swc[vystupovani]" value="my" <?php checked( $s['vystupovani'], 'my' ); ?>> Za firmu (my)</label>
+							<label><input type="radio" name="swc[vystupovani]" value="ja" <?php checked( $s['vystupovani'], 'ja' ); ?>> Za mě (já)</label>
+						</div>
+					</div>
+					<div class="swc-field">
 						<label class="swc-label" for="swc-ton">Tón</label>
 						<select id="swc-ton" name="swc[ton]" class="swc-input">
 							<?php foreach ( SWC_Nastaveni::tony() as $k => $t ) : ?>
@@ -859,7 +866,6 @@ class SWC_Admin {
 	private function tab_vzhled( $platna ) {
 		$v = SWC_Vzhled::get();
 		$texty = SWC_Vzhled::texty();
-		$tykat = 'tykani' === SWC_Nastaveni::get()['osloveni'];
 		?>
 		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 			<input type="hidden" name="action" value="swc_vzhled">
@@ -913,7 +919,7 @@ class SWC_Admin {
 				<div class="swc-grid">
 					<?php foreach ( SWC_Vzhled::texty_def() as $k => $d ) :
 						$ulozeno = isset( $v['texty'][ $k ] ) ? $v['texty'][ $k ] : '';
-						$vychozi = $tykat ? $d[2] : $d[1];
+						$vychozi = SWC_Vzhled::vychozi_text( $d );
 						$id = 'swc-t-' . $k;
 						?>
 						<div class="swc-field<?php echo $d[4] ? ' swc-field--siroke' : ''; ?>">

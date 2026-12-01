@@ -175,7 +175,7 @@
 
 	function nabidka( text ) {
 		var b = el( 'button', { 'class': 'btn2', type: 'button', text: T.napsat } );
-		b.addEventListener( 'click', function () { formular( '' ); } );
+		b.addEventListener( 'click', function () { formular( '', koncept() ); } );
 		return el( 'div', { 'class': 'nabidka' }, [ text ? el( 'span', { text: text } ) : null, b ] );
 	}
 
@@ -203,7 +203,13 @@
 		return st.zpravy.filter( function ( z ) { return z.r === 'u' || ( z.r === 'a' && ! z.sys ); } ).slice( -30 ).map( function ( z ) { return { role: z.r === 'u' ? 'user' : 'assistant', text: z.t }; } );
 	}
 
-	function formular( hlaska ) {
+	/* Poslední návrh zprávy od bota – předvyplní se do e-mailu (návštěvník ho může přepsat). */
+	function koncept() {
+		for ( var i = st.zpravy.length - 1; i >= 0; i-- ) { if ( st.zpravy[ i ].r === 'a' && st.zpravy[ i ].k ) { return st.zpravy[ i ].k; } }
+		return '';
+	}
+
+	function formular( hlaska, predvyplnit ) {
 		obalka( false );
 		foot.innerHTML = '';
 		panel.classList.add( 'is-form' );
@@ -220,6 +226,7 @@
 		f.appendChild( pole( T.form_jmeno, 'jmeno', 'text', 'name' ) );
 		f.appendChild( pole( T.form_email, 'email', 'email', 'email' ) );
 		f.appendChild( pole( T.form_zprava, 'zprava', 'area' ) );
+		if ( predvyplnit ) { f.elements.zprava.value = predvyplnit; }
 		f.appendChild( el( 'label', { 'class': 'souhlas' }, [ el( 'input', { type: 'checkbox', name: 'souhlas', value: '1', required: '' } ), el( 'span', { text: T.souhlas } ) ] ) );
 		f.appendChild( el( 'div', { 'class': 'hp', 'aria-hidden': 'true' }, [ el( 'input', { type: 'text', name: 'web', tabindex: '-1', autocomplete: 'off' } ) ] ) );
 		var odeslat = el( 'button', { 'class': 'btn', type: 'submit', text: T.form_odeslat } );
@@ -265,7 +272,7 @@
 				// Kdy nabídnout formulář: „Pokusit se vyřešit sám“ a „Aktivně“ hned při „nevím“,
 				// „Vyvážená“ až při druhém „nevím“ (tlačítko Napsat nám má stejně v hlavičce).
 				var nab = !! r.formular && ( ! nevim || CFG.formular !== 'vyvazena' || st.nevim >= 2 );
-				st.zpravy.push( { r: 'a', t: r.text, nab: nab, nevim: nevim } ); uloz(); vykresli(); vstup.focus(); return;
+				st.zpravy.push( { r: 'a', t: r.text, nab: nab, nevim: nevim, k: r.koncept || '' } ); uloz(); vykresli(); vstup.focus(); return;
 			}
 			if ( r && r.ok && r.stav === 'mimo' ) {
 				st.zpravy.push( { r: 'a', t: r.text, sys: 1 } ); uloz(); vykresli();
@@ -305,7 +312,7 @@
 
 	launch.addEventListener( 'click', function () { if ( panel.hidden ) { otevri(); } else { zavri(); } } );
 	btnZavrit.addEventListener( 'click', zavri );
-	btnNapsat.addEventListener( 'click', function () { formular( '' ); } );
+	btnNapsat.addEventListener( 'click', function () { formular( '', koncept() ); } );
 	btnNova.addEventListener( 'click', function () {
 		st.zpravy = []; st.nevim = 0; st.konv = noveId(); uloz(); vykresli();
 		if ( rezim === 'chat' ) { patickaChat(); vstup.focus(); } else { formular( T.offline ); }
