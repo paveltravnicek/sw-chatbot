@@ -99,6 +99,9 @@ class SWC_Admin {
 		if ( $nove['email'] !== $stare['email'] ) {
 			SWC_Licence::instance()->checkin();
 		}
+		if ( '' === $nove['email'] ) {
+			self::zpet( 'nastaveni', 'Nastavení uloženo, ale chybí e-mail pro zprávy z formuláře a upozornění – do jeho vyplnění se chatbot na webu nezobrazí.', 'warn' );
+		}
 		if ( $bez_znalosti ) {
 			self::zpet( 'nastaveni', 'Nastavení uloženo, ale chatbot zůstává vypnutý – nejdřív přidejte něco do Znalostí.', 'warn' );
 		}
@@ -127,6 +130,10 @@ class SWC_Admin {
 
 	public function handle_zkouska() {
 		self::opravneni( 'swc_zkouska' );
+		// E-mail z karty je tentýž údaj jako v Nastavení – uloží se tam a s ním se spustí zkouška.
+		if ( ! SWC_Nastaveni::uloz_email( isset( $_POST['email'] ) ? wp_unslash( $_POST['email'] ) : '' ) ) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- sanitizuje uloz_email()
+			self::zpet( 'vyuziti', 'Zadejte e-mail, kam máme poslat potvrzení a kam budou chodit zprávy z chatu.', 'warn' );
+		}
 		$r = SWC_Licence::spustit_zkousku();
 		if ( ! empty( $r['ok'] ) ) {
 			self::zpet( 'vyuziti', 'Zkušební období je spuštěné. Teď vyberte ve Znalostech, z čeho má chatbot odpovídat.' );
@@ -457,6 +464,13 @@ class SWC_Admin {
 					<div class="swc-inline-notice swc-inline-notice--<?php echo esc_attr( $druh ); ?>" role="status"><?php echo esc_html( $msg ); ?></div>
 				<?php endif; ?>
 
+				<?php if ( ! SWC_Nastaveni::ma_email() && ! ( 'vyuziti' === $tab && '' === SWC_Licence::klic() ) ) : ?>
+					<div class="swc-inline-notice swc-inline-notice--warn">
+						Chybí e-mail pro zprávy z formuláře a upozornění – do jeho vyplnění se chatbot na webu nezobrazí.
+						<a href="<?php echo esc_url( $platna ? self::odkaz( 'nastaveni' ) . '#swc-email' : self::odkaz( 'vyuziti' ) ); ?>">Doplnit e-mail</a>
+					</div>
+				<?php endif; ?>
+
 				<?php if ( ! $platna && 'vyuziti' !== $tab ) : ?>
 					<div class="swc-inline-notice swc-inline-notice--warn">
 						<?php echo esc_html( SWC_Licence::popis() ?: 'Licence není platná.' ); ?>
@@ -607,7 +621,12 @@ class SWC_Admin {
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 				<input type="hidden" name="action" value="swc_zkouska">
 				<?php wp_nonce_field( 'swc_zkouska', 'swc_nonce' ); ?>
-				<button type="submit" class="button button-primary swc-btn">Spustit zkušební období</button>
+				<label class="swc-label" for="swc-zk-email">Váš e-mail</label>
+				<div class="swc-licence-actions">
+					<input type="email" id="swc-zk-email" name="email" class="swc-input swc-input--klic" value="<?php echo esc_attr( SWC_Nastaveni::get()['email'] ); ?>" required autocomplete="email">
+					<button type="submit" class="button button-primary swc-btn">Spustit zkušební období</button>
+				</div>
+				<p class="description">Pošleme na něj potvrzení s licenčním klíčem. Budou na něj chodit i zprávy návštěvníků z chatu a upozornění – je to stejná adresa jako v Nastavení.</p>
 			</form>
 			<p class="description">Zkušební období jde pro jeden web spustit jen jednou.</p>
 		</div>

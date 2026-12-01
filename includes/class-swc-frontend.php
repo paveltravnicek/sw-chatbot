@@ -69,7 +69,8 @@ class SWC_Frontend {
 		if ( is_admin() || wp_doing_ajax() || is_feed() || is_embed() ) {
 			return;
 		}
-		if ( ! (bool) apply_filters( 'swc_zobrazit_widget', true ) ) {
+		// Bez e-mailu by zprávy z formuláře neměly kam jít – widget se nezobrazí vůbec.
+		if ( ! SWC_Nastaveni::ma_email() || ! (bool) apply_filters( 'swc_zobrazit_widget', true ) ) {
 			return;
 		}
 		$vz = SWC_Vzhled::get();

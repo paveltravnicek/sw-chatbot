@@ -41,7 +41,7 @@ class SWC_Nastaveni {
 			'ton'         => 'vecny',
 			'instrukce'   => '',
 			'formular'    => 'vyvazena',
-			'email'       => (string) get_option( 'admin_email' ),
+			'email'       => '',   // bez výchozí hodnoty: e-mail správce WP bývá náš, ne klientův
 			'potvrzeni'   => 0,
 			'smazat_data' => 0,
 		);
@@ -65,10 +65,27 @@ class SWC_Nastaveni {
 			'potvrzeni'   => empty( $in['potvrzeni'] ) ? 0 : 1,
 			'smazat_data' => empty( $in['smazat_data'] ) ? 0 : 1,
 		);
-		if ( '' === $out['email'] || ! is_email( $out['email'] ) ) {
-			$out['email'] = $v['email'];
+		if ( '' !== $out['email'] && ! is_email( $out['email'] ) ) {
+			$out['email'] = '';
 		}
 		return $out;
+	}
+
+	/** Uloží jen e-mail (z karty zkušebního období) – zbytek nastavení zůstane. */
+	public static function uloz_email( $email ) {
+		$email = sanitize_email( (string) $email );
+		if ( ! is_email( $email ) ) {
+			return false;
+		}
+		$s = self::get();
+		$s['email'] = $email;
+		self::save( $s );
+		return true;
+	}
+
+	/** Je vyplněný e-mail pro zprávy z formuláře a upozornění? Bez něj se widget nezobrazí. */
+	public static function ma_email() {
+		return is_email( self::get()['email'] ) ? true : false;
 	}
 
 	public static function save( array $s ) {
