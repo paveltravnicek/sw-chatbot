@@ -29,6 +29,48 @@ class SWC_Licence {
 
 	private function __construct() {
 		add_action( self::CRON_HOOK, array( $this, 'checkin' ) );
+		// Agent si při spuštění zkoušky ověřuje, že požadavek přišel opravdu z tohoto webu.
+		add_action( 'wp_ajax_nopriv_swc_overeni', array( __CLASS__, 'ajax_overeni' ) );
+		add_action( 'wp_ajax_swc_overeni', array( __CLASS__, 'ajax_overeni' ) );
+	}
+
+	/** Vrátí jednorázový token, dokud běží žádost o zkoušku (nejvýš 10 minut). */
+	public static function ajax_overeni() {
+		nocache_headers();
+		$t = get_transient( 'swc_overeni' );
+		wp_send_json( array( 'token' => is_string( $t ) ? $t : '' ) );
+	}
+
+	/**
+	 * Požádá Agenta o zkušební licenci pro tento web. Agent zavolá zpátky
+	 * admin-ajax.php?action=swc_overeni a porovná token – tím ověří doménu.
+	 */
+	public static function spustit_zkousku() {
+		if ( '' !== self::klic() ) {
+			return array( 'ok' => false, 'message' => 'Licenční klíč už je zadaný.' );
+		}
+		$token = wp_generate_password( 40, false, false );
+		set_transient( 'swc_overeni', $token, 10 * MINUTE_IN_SECONDS );
+		$odp = SWC_Agent::post(
+			'zkouska',
+			array(
+				'domain'      => SWC_Agent::domena(),
+				'overeni_url' => admin_url( 'admin-ajax.php' ),
+				'token'       => $token,
+				'email'       => SWC_Nastaveni::get()['email'],
+				'verze'       => SWC_VERSION,
+			),
+			30
+		);
+		delete_transient( 'swc_overeni' );
+		if ( null === $odp ) {
+			return array( 'ok' => false, 'message' => 'Nepodařilo se spojit se Smart Websites. Zkuste to prosím za chvíli.' );
+		}
+		if ( empty( $odp['ok'] ) || empty( $odp['licence_key'] ) ) {
+			return array( 'ok' => false, 'message' => isset( $odp['message'] ) ? sanitize_text_field( (string) $odp['message'] ) : '' );
+		}
+		self::nastav_klic( (string) $odp['licence_key'] );
+		return array( 'ok' => self::je_platna() );
 	}
 
 	public static function schedule_cron() {

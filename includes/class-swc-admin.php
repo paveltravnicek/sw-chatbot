@@ -28,6 +28,7 @@ class SWC_Admin {
 		add_action( 'admin_post_swc_ulozit', array( $this, 'handle_ulozit' ) );
 		add_action( 'admin_post_swc_klic', array( $this, 'handle_klic' ) );
 		add_action( 'admin_post_swc_overit', array( $this, 'handle_overit' ) );
+		add_action( 'admin_post_swc_zkouska', array( $this, 'handle_zkouska' ) );
 	}
 
 	public static function zalozky() {
@@ -114,6 +115,15 @@ class SWC_Admin {
 		self::zpet( 'vyuziti', SWC_Licence::je_platna() ? 'Stav licence obnoven.' : ( $p ?: 'Licence není platná.' ), SWC_Licence::je_platna() ? 'ok' : 'warn' );
 	}
 
+	public function handle_zkouska() {
+		self::opravneni( 'swc_zkouska' );
+		$r = SWC_Licence::spustit_zkousku();
+		if ( ! empty( $r['ok'] ) ) {
+			self::zpet( 'vyuziti', 'Zkušební období je spuštěné. Teď vyberte ve Znalostech, z čeho má chatbot odpovídat.' );
+		}
+		self::zpet( 'vyuziti', isset( $r['message'] ) && '' !== $r['message'] ? $r['message'] : 'Zkušební období se nepodařilo spustit.', 'warn' );
+	}
+
 	/* ---------- Stránka ---------- */
 
 	public function render() {
@@ -190,14 +200,14 @@ class SWC_Admin {
 				<div class="swc-card-head">
 					<div class="swc-card-head-text">
 						<h2>Chatbot na webu</h2>
-						<p class="swc-card-sub">Vypnutý chatbot návštěvníkům nabízí jen kontaktní formulář.</p>
+						<p class="swc-card-sub">Vypnutý chatbot návštěvníkům zobrazuje jen kontaktní formulář.</p>
 					</div>
 				</div>
 				<label class="swc-switch-row">
 					<span class="swc-switch"><input type="checkbox" name="swc[zapnuto]" value="1" <?php checked( $s['zapnuto'] ); ?>><span class="swc-slider" aria-hidden="true"></span></span>
 					<span>Odpovídat návštěvníkům pomocí AI</span>
 				</label>
-				<p class="description">Zapnout půjde, až bude ve Znalostech aspoň jedna položka – bez nich by bot neměl z čeho odpovídat.</p>
+				<p class="description">Lze zapnout pouze když ve Znalostech bude zadána aspoň jedna položka.</p>
 			</div>
 
 			<div class="swc-card">
@@ -211,8 +221,8 @@ class SWC_Admin {
 					<div class="swc-field">
 						<span class="swc-label" id="swc-osl">Oslovení</span>
 						<div class="swc-radios" role="radiogroup" aria-labelledby="swc-osl">
-							<label><input type="radio" name="swc[osloveni]" value="vykani" <?php checked( $s['osloveni'], 'vykani' ); ?>> Vykat</label>
-							<label><input type="radio" name="swc[osloveni]" value="tykani" <?php checked( $s['osloveni'], 'tykani' ); ?>> Tykat</label>
+							<label><input type="radio" name="swc[osloveni]" value="vykani" <?php checked( $s['osloveni'], 'vykani' ); ?>> Vykání</label>
+							<label><input type="radio" name="swc[osloveni]" value="tykani" <?php checked( $s['osloveni'], 'tykani' ); ?>> Tykání</label>
 						</div>
 					</div>
 					<div class="swc-field">
@@ -226,8 +236,8 @@ class SWC_Admin {
 				</div>
 				<div class="swc-field">
 					<label class="swc-label" for="swc-instr">Pokyny pro komunikaci</label>
-					<textarea id="swc-instr" name="swc[instrukce]" class="swc-input swc-textarea" rows="4" maxlength="<?php echo (int) SWC_Nastaveni::MAX_INSTRUKCE; ?>" data-swc-pocitadlo="swc-instr-n" placeholder="Např. Ceny vždy uváděj s DPH. Na objednávky odkazuj na stránku Kontakt."><?php echo esc_textarea( $s['instrukce'] ); ?></textarea>
-					<p class="description"><span id="swc-instr-n"><?php echo (int) mb_strlen( $s['instrukce'] ); ?></span> / <?php echo (int) SWC_Nastaveni::MAX_INSTRUKCE; ?> znaků. Pokyny upřesňují chování, fakta patří do Znalostí – bot odpovídá jen z nich.</p>
+					<textarea id="swc-instr" name="swc[instrukce]" class="swc-input swc-textarea" rows="4" maxlength="<?php echo (int) SWC_Nastaveni::MAX_INSTRUKCE; ?>" data-swc-pocitadlo="swc-instr-n" placeholder="Ceny uváděj vždy bez DPH. Pro objednávky odkazuj na stránku Kontakt."><?php echo esc_textarea( $s['instrukce'] ); ?></textarea>
+					<p class="description"><span id="swc-instr-n"><?php echo (int) mb_strlen( $s['instrukce'] ); ?></span> / <?php echo (int) SWC_Nastaveni::MAX_INSTRUKCE; ?> znaků. Pokyny upřesňují chování chatbota, fakta je potřeba uvést do Znalostí.</p>
 				</div>
 			</div>
 
@@ -235,7 +245,7 @@ class SWC_Admin {
 				<div class="swc-card-head">
 					<div class="swc-card-head-text">
 						<h2>Kontaktní formulář</h2>
-						<p class="swc-card-sub">Kdy bot nabízí napsat e-mail a kam zprávy chodí.</p>
+						<p class="swc-card-sub">Kdy má chatbot nabídnout kontaktní formulář.</p>
 					</div>
 				</div>
 				<div class="swc-volby">
@@ -249,7 +259,7 @@ class SWC_Admin {
 				<div class="swc-field">
 					<label class="swc-label" for="swc-email">E-mail pro zprávy z formuláře a upozornění</label>
 					<input type="email" id="swc-email" name="swc[email]" class="swc-input" value="<?php echo esc_attr( $s['email'] ); ?>" required>
-					<p class="description">Sem chodí zprávy návštěvníků a upozornění, když docházejí zprávy chatbota.</p>
+					<p class="description">Na tuto adresu bude chatbot odesílat zprávy návštěvníků a upozornění.</p>
 				</div>
 				<label class="swc-switch-row">
 					<span class="swc-switch"><input type="checkbox" name="swc[potvrzeni]" value="1" <?php checked( $s['potvrzeni'] ); ?>><span class="swc-slider" aria-hidden="true"></span></span>
@@ -283,7 +293,24 @@ class SWC_Admin {
 		$v = $s['vyuziti'];
 		$pct = ( ! empty( $v['limit'] ) ) ? min( 100, (int) round( $v['pouzito'] / $v['limit'] * 100 ) ) : 0;
 		list( $pill, $pill_mod ) = SWC_Licence::pill();
+		$zk = SWC_Nastaveni_Zkousky::get();
 		?>
+		<?php if ( '' === $s['klic'] ) : ?>
+		<div class="swc-card swc-card--zkouska">
+			<div class="swc-card-head">
+				<div class="swc-card-head-text">
+					<h2>Vyzkoušejte chatbota zdarma</h2>
+					<p class="swc-card-sub">Zkušební období na <?php echo (int) $zk['dni']; ?> dní s <?php echo (int) $zk['zprav']; ?> zprávami. Nic se neplatí a nic se automaticky neobjednává – když budete chtít pokračovat, ozvěte se nám.</p>
+				</div>
+			</div>
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+				<input type="hidden" name="action" value="swc_zkouska">
+				<?php wp_nonce_field( 'swc_zkouska', 'swc_nonce' ); ?>
+				<button type="submit" class="button button-primary swc-btn">Spustit zkušební období</button>
+			</form>
+			<p class="description">Zkušební období jde pro jeden web spustit jen jednou. Upozornění pošleme na <?php echo esc_html( SWC_Nastaveni::get()['email'] ); ?> (po spuštění ho můžete změnit v Nastavení).</p>
+		</div>
+		<?php endif; ?>
 		<div class="swc-card">
 			<div class="swc-card-head">
 				<div class="swc-card-head-text">
@@ -327,7 +354,7 @@ class SWC_Admin {
 			<div class="swc-card-head">
 				<div class="swc-card-head-text">
 					<h2>Využití zpráv</h2>
-					<p class="swc-card-sub">Zpráva = jeden dotaz návštěvníka a odpověď bota. Formulář se do limitu nepočítá.</p>
+					<p class="swc-card-sub">Zpráva = jeden dotaz návštěvníka a odpověď chatbota. Odeslání zprávy z formuláře se do limitu nepočítá.</p>
 				</div>
 			</div>
 			<?php if ( ! empty( $v['limit'] ) ) : ?>

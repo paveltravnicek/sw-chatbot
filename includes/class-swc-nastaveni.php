@@ -27,7 +27,7 @@ class SWC_Nastaveni {
 	/** Předvolby formuláře: klíč => [název, popis]. Klíče zná Agent. */
 	public static function formulare() {
 		return array(
-			'zjistit'  => array( 'Hlavně odpovídat', 'Bot se snaží poradit sám. Formulář nabídne, jen když odpověď neví nebo si o něj návštěvník řekne.' ),
+			'zjistit'  => array( 'Pokusit se vyřešit dotaz sám', 'Bot se snaží poradit sám. Formulář nabídne, jen když odpověď neví nebo si o něj návštěvník řekne.' ),
 			'vyvazena' => array( 'Vyvážená komunikace', 'Tlačítko „Napsat nám“ je vždy v hlavičce chatu. Bot formulář nabídne po dvou odpovědích, se kterými nepomohl, a u individuálních dotazů.' ),
 			'aktivne'  => array( 'Aktivně nabízet e-mail', 'Formulář je vidět hned a bot ho nabízí u každého dotazu na cenu, termín nebo řešení na míru.' ),
 		);
@@ -84,5 +84,12 @@ class SWC_Nastaveni {
 			'formular'   => $s['formular'],
 			'nazev_webu' => wp_specialchars_decode( (string) get_bloginfo( 'name' ), ENT_QUOTES ),
 		);
+	}
+}
+
+/** Údaje o zkušebním období pro text v administraci (skutečné hodnoty určuje Agent). */
+class SWC_Nastaveni_Zkousky {
+	public static function get() {
+		return array( 'dni' => 14, 'zprav' => 50 );
 	}
 }

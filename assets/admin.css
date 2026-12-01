@@ -167,6 +167,9 @@
 .swc-blank { text-align: center; padding: 2.5rem 1.8rem; border-style: dashed; }
 .swc-blank p { max-width: 36rem; margin: 0.5rem auto 0; }
 
+.swc-card--zkouska { border-color: #b9d3ee; background: linear-gradient(180deg, #f5f9fd 0%, #fff 100%); }
+.swc-card--zkouska form { margin-bottom: 0.6rem; }
+
 /* ---------- Formuláře ---------- */
 
 .swc-fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
