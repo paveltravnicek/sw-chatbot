@@ -3,7 +3,7 @@
  * Plugin Name:       Chatbot
  * Plugin URI:        https://smart-websites.cz/
  * Description:       Chytrý pomocník pro návštěvníky webu. Odpoví na jejich dotazy podle obsahu webu, a když si neví rady, nabídne kontaktní formulář.
- * Version:           0.8.1
+ * Version:           0.8.2
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Smart Websites
@@ -20,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'SWC_VERSION', '0.8.1' );
+define( 'SWC_VERSION', '0.8.2' );
 define( 'SWC_FILE', __FILE__ );
 define( 'SWC_DIR', plugin_dir_path( __FILE__ ) );
 define( 'SWC_URL', plugin_dir_url( __FILE__ ) );
@@ -74,6 +74,21 @@ function swc_init() {
 	}
 }
 add_action( 'plugins_loaded', 'swc_init' );
+
+/*
+ * Vzhled, texty a e-mail widgetu jsou přímo v HTML stránek (window.SWChatbot), takže po uložení
+ * nastavení se musí promazat cache webu, jinak by návštěvníci viděli starou verzi. Stav bota
+ * (licence, limit, výpadek) se bere živě přes admin-ajax a cache se netýká.
+ * sw_full_purge = sdílené funkce SW (Varnish přes Proxy Cache Purge); swc_promazat_cache = pro jinou cache.
+ */
+function swc_promazat_cache() {
+	do_action( 'sw_full_purge' );
+	do_action( 'swc_promazat_cache' );
+}
+foreach ( array( 'swc_vzhled', 'swc_nastaveni' ) as $swc_opt ) {
+	add_action( 'update_option_' . $swc_opt, 'swc_promazat_cache' );
+	add_action( 'add_option_' . $swc_opt, 'swc_promazat_cache' );
+}
 
 register_activation_hook(
 	__FILE__,
