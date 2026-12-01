@@ -85,7 +85,7 @@
 		'.head{background:var(--c);color:var(--ct);padding:14px 10px 14px 18px;display:flex;align-items:center;gap:6px}',
 		'.head__t{flex:1;min-width:0}.head__n{font-weight:700;font-size:16px;line-height:1.3}.head__s{font-size:12.5px;opacity:.9}',
 		'.ib{background:transparent;border:0;color:inherit;height:34px;min-width:34px;padding:0 8px;border-radius:10px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;font-size:13px;font-weight:600}',
-		'.ib:hover{background:rgba(255,255,255,.16)}.ib:focus-visible{outline:2px solid currentColor;outline-offset:1px}.ib svg{width:18px;height:18px}',
+		'.ib[hidden]{display:none}.ib:hover{background:rgba(255,255,255,.16)}.ib:focus-visible{outline:2px solid currentColor;outline-offset:1px}.ib svg{width:18px;height:18px}',
 		'.body{flex:1;overflow-y:auto;padding:16px;background:var(--bg);display:flex;flex-direction:column;gap:10px}',
 		'.m{max-width:86%;padding:10px 13px;border-radius:14px;word-wrap:break-word;overflow-wrap:anywhere}',
 		'.m p{margin:0 0 .55em}.m p:last-child{margin-bottom:0}.m ul{margin:.2em 0 .55em;padding-left:1.15em}.m li{margin:.15em 0}',
@@ -139,9 +139,10 @@
 	var launch = el( 'button', { 'class': 'launch', type: 'button', 'aria-label': 'Otevřít chat – ' + nazev, 'aria-expanded': 'false', html: IKONY.chat } );
 	var panel = el( 'div', { 'class': 'panel', role: 'dialog', 'aria-label': nazev, hidden: '' } );
 	var hlavickaNapsat = CFG.formular !== 'zjistit';
-	var btnNapsat = el( 'button', { 'class': 'ib', type: 'button', title: T.napsat, html: IKONY.mail + '<span>' + esc( T.napsat ) + '</span>' } );
+	var btnNapsat = el( 'button', { 'class': 'ib', type: 'button', title: T.napsat, 'aria-label': T.napsat, html: IKONY.mail } );
 	var btnNova = el( 'button', { 'class': 'ib', type: 'button', title: 'Nová konverzace', 'aria-label': 'Nová konverzace', html: IKONY.nova } );
 	var btnZavrit = el( 'button', { 'class': 'ib', type: 'button', title: 'Zavřít', 'aria-label': 'Zavřít chat', html: IKONY.x } );
+	btnNapsat.hidden = true;
 	var stavText = el( 'div', { 'class': 'head__s', text: T.podnadpis } );
 	panel.appendChild( el( 'div', { 'class': 'head' }, [
 		el( 'div', { 'class': 'head__t' }, [ el( 'div', { 'class': 'head__n', text: nazev } ), stavText ] ),
@@ -178,7 +179,6 @@
 	function vykresli() {
 		body.innerHTML = '';
 		body.appendChild( bublina( { r: 'a', t: T.uvitani } ) );
-		if ( CFG.formular === 'aktivne' && rezim === 'chat' && ! st.zpravy.length ) { body.appendChild( nabidka( '' ) ); }
 		st.zpravy.forEach( function ( z, i ) {
 			body.appendChild( bublina( z ) );
 			if ( z.nab && i === st.zpravy.length - 1 && rezim === 'chat' ) { body.appendChild( nabidka( z.r === 'a' && z.nevim ? T.nevim : '' ) ); }
@@ -187,7 +187,11 @@
 		dolu();
 	}
 
+	/* Obálka v hlavičce: jen v režimu chatu (ve formuláři ani offline nemá smysl). */
+	function obalka( zobrazit ) { btnNapsat.hidden = ! ( zobrazit && hlavickaNapsat ); }
+
 	function patickaChat() {
+		obalka( true );
 		panel.classList.remove( 'is-form', 'no-hist' );
 		foot.innerHTML = ''; foot.appendChild( chatFoot ); stavText.textContent = T.podnadpis;
 	}
@@ -197,6 +201,7 @@
 	}
 
 	function formular( hlaska ) {
+		obalka( false );
 		foot.innerHTML = '';
 		panel.classList.add( 'is-form' );
 		panel.classList.toggle( 'no-hist', ! st.zpravy.length );
@@ -230,7 +235,7 @@
 			api( 'formular', d ).then( function ( r ) {
 				odeslat.disabled = false;
 				if ( r && r.ok ) {
-					foot.innerHTML = ''; panel.classList.remove( 'is-form', 'no-hist' ); stavText.textContent = T.podnadpis;
+					foot.innerHTML = ''; panel.classList.remove( 'is-form', 'no-hist' ); stavText.textContent = T.podnadpis; obalka( rezim === 'chat' );
 					st.zpravy.push( { r: 'a', t: r.hlaska, sys: 1 } ); uloz(); vykresli();
 					var dal = el( 'button', { 'class': 'btn2', type: 'button', text: rezim === 'chat' ? 'Zpět do chatu' : 'Zavřít' } );
 					dal.addEventListener( 'click', function () { if ( rezim === 'chat' ) { patickaChat(); vstup.focus(); } else { zavri(); } } );

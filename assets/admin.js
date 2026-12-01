@@ -41,10 +41,21 @@
 	'use strict';
 	var n = document.getElementById( 'swc-nahled' );
 	if ( ! n ) { return; }
+	// Stejný výpočet jako SWC_Vzhled::barva_textu(): bílá, nebo tmavá ikona podle kontrastu.
+	function barvaTextu( hex ) {
+		var m = /^#?([0-9a-f]{6})$/i.exec( hex || '' );
+		if ( ! m ) { return '#ffffff'; }
+		var c = [ 0, 2, 4 ].map( function ( i ) {
+			var x = parseInt( m[ 1 ].substr( i, 2 ), 16 ) / 255;
+			return x <= 0.03928 ? x / 12.92 : Math.pow( ( x + 0.055 ) / 1.055, 2.4 );
+		} );
+		var l = 0.2126 * c[ 0 ] + 0.7152 * c[ 1 ] + 0.0722 * c[ 2 ];
+		return ( 1.05 / ( l + 0.05 ) ) >= ( ( l + 0.05 ) / 0.067 ) ? '#ffffff' : '#1d2433';
+	}
 	document.querySelectorAll( '[data-swc-nahled]' ).forEach( function ( el ) {
 		el.addEventListener( 'input', function () {
 			var co = el.getAttribute( 'data-swc-nahled' );
-			if ( 'barva' === co ) { n.style.setProperty( '--swc-n', el.value ); }
+			if ( 'barva' === co ) { n.style.setProperty( '--swc-n', el.value ); n.style.setProperty( '--swc-nt', barvaTextu( el.value ) ); }
 			if ( 'velikost' === co && el.checked ) { n.style.setProperty( '--swc-nv', el.value + 'px' ); }
 			if ( 'tvar' === co && el.checked ) { n.classList.toggle( 'swc-nahled--hranaty', 'hranaty' === el.value ); }
 		} );

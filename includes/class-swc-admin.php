@@ -456,11 +456,10 @@ class SWC_Admin {
 				<div class="swc-card-head">
 					<div class="swc-card-head-text">
 						<h2>Vzhled</h2>
-						<p class="swc-card-sub">Ikona chatu je 15 px od spodního a bočního okraje stránky.</p>
 					</div>
-					<span class="swc-nahled swc-nahled--<?php echo esc_attr( $v['tvar'] ); ?>" id="swc-nahled" style="--swc-n:<?php echo esc_attr( $v['barva'] ); ?>;--swc-nt:<?php echo esc_attr( SWC_Vzhled::barva_textu( $v['barva'] ) ); ?>;--swc-nv:<?php echo (int) $v['velikost']; ?>px" aria-hidden="true">
+					<span class="swc-nahled-box" aria-hidden="true"><span class="swc-nahled swc-nahled--<?php echo esc_attr( $v['tvar'] ); ?>" id="swc-nahled" style="--swc-n:<?php echo esc_attr( $v['barva'] ); ?>;--swc-nt:<?php echo esc_attr( SWC_Vzhled::barva_textu( $v['barva'] ) ); ?>;--swc-nv:<?php echo (int) $v['velikost']; ?>px" aria-hidden="true">
 						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z"/></svg>
-					</span>
+					</span></span>
 				</div>
 				<div class="swc-grid">
 					<div class="swc-field">
@@ -495,7 +494,7 @@ class SWC_Admin {
 				<div class="swc-card-head">
 					<div class="swc-card-head-text">
 						<h2>Texty</h2>
-						<p class="swc-card-sub">Prázdné pole = výchozí text (<?php echo $tykat ? 'tykání' : 'vykání'; ?> podle Nastavení). V textech po odeslání jde použít {email}, v potvrzovacím e-mailu {web}<?php echo ' a {historie}'; ?>.</p>
+						<p class="swc-card-sub">Prázdné pole = výchozí text. V textech po odeslání jde použít proměnnou {email}, v potvrzovacím e-mailu pak {web} a {historie}.</p>
 					</div>
 				</div>
 				<div class="swc-grid">

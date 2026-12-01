@@ -259,6 +259,8 @@
 
 .swc-field--siroke { grid-column: 1 / -1; }
 .swc-wrap .swc-barva { width: 64px; height: 42px; padding: 2px; border: 1px solid #d7d8db; border-radius: 10px; background: #fff; cursor: pointer; }
+/* Pevný rámeček 64 × 64: změna velikosti náhledu nehýbe s okolním obsahem. */
+.swc-nahled-box { flex: 0 0 64px; width: 64px; height: 64px; display: flex; align-items: flex-end; justify-content: flex-end; }
 .swc-nahled {
 	flex: 0 0 auto;
 	width: var(--swc-nv, 48px);
@@ -314,7 +316,8 @@
 @media (max-width: 782px) {
 	.swc-hero { flex-direction: column; margin: 0 0 20px -10px; padding: 24px; }
 	.swc-hero-version { align-self: flex-start; text-align: left; }
-	.swc-inner { padding: 0 12px 20px 10px; }
+	/* WordPress dává na mobilu vlevo 10 px (#wpcontent) – vpravo stejně: 10 + 10 = 20 px z obou stran. */
+	.swc-inner { padding: 0 20px 20px 10px; }
 	.swc-card { padding: 1.2rem; }
 	.swc-card-head { flex-direction: column; }
 	.swc-grid, .swc-volby, .swc-licence-grid { grid-template-columns: 1fr; }
