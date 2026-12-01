@@ -660,9 +660,6 @@ class SWC_Admin {
 					<input type="text" id="swc-klic" name="klic" class="swc-input swc-input--klic" value="" placeholder="<?php echo esc_attr( '' !== $s['klic'] ? SWC_Licence::klic_maskovany() : 'SWC-XXXXXX-XXXXXX-XXXXXX' ); ?>" autocomplete="off" spellcheck="false">
 					<button type="submit" class="button button-primary swc-btn"><?php echo '' !== $s['klic'] ? 'Změnit klíč' : 'Ověřit a uložit'; ?></button>
 				</div>
-				<?php if ( '' !== $s['klic'] ) : ?>
-					<p class="description">Zadaný klíč se kvůli bezpečnosti nezobrazuje celý. Prázdné pole a „Změnit klíč“ klíč odebere.</p>
-				<?php endif; ?>
 			</form>
 			<?php if ( '' !== $s['klic'] ) : ?>
 				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="swc-licence-overit">
@@ -684,7 +681,7 @@ class SWC_Admin {
 				<p class="swc-vyuziti"><strong><?php echo (int) $v['pouzito']; ?> z <?php echo (int) $v['limit']; ?> zpráv</strong><?php echo $v['obnova_text'] ? ', ' . ( ! empty( $v['zkusebni'] ) ? 'zkušební období do ' : 'obnova ' ) . esc_html( $v['obnova_text'] ) : ''; ?></p>
 				<div class="swc-bar<?php echo $pct >= 100 ? ' is-full' : ( $pct >= 80 ? ' is-warn' : '' ); ?>" role="progressbar" aria-valuenow="<?php echo (int) $pct; ?>" aria-valuemin="0" aria-valuemax="100" aria-label="Využití zpráv"><span style="width:<?php echo (int) $pct; ?>%"></span></div>
 				<?php $dnes_n = ( empty( $v['den'] ) || wp_date( 'Y-m-d', null, new DateTimeZone( 'Europe/Prague' ) ) === $v['den'] ) ? (int) $v['dnes'] : 0; ?>
-				<p class="description">Dnes <?php echo (int) $dnes_n; ?> z <?php echo (int) $v['denni_limit']; ?> (denní strop, ať jeden den nespotřebuje celý měsíc). Po vyčerpání chatbot nabídne návštěvníkům formulář.</p>
+				<p class="description">Dnes <?php echo (int) $dnes_n; ?> z <?php echo (int) $v['denni_limit']; ?> (denní strop). Po vyčerpání limitu chatbot nabídne návštěvníkům formulář.</p>
 			<?php else : ?>
 				<p class="description">Využití se ukáže, jakmile bude licence platná.</p>
 			<?php endif; ?>
@@ -700,7 +697,7 @@ class SWC_Admin {
 			<div class="swc-card-head">
 				<div class="swc-card-head-text">
 					<h2>Vyzkoušet chatbota</h2>
-					<p class="swc-card-sub">Zeptejte se jako návštěvník a uvidíte, jak chatbot odpoví – i když je na webu zatím vypnutý. Testovací zpráva se počítá do limitu zpráv. Kvůli ochraně před zneužitím jde poslat jedna zpráva za 10 minut a nejvýš 3 za den.</p>
+					<p class="swc-card-sub">Zeptejte se jako návštěvník a uvidíte, jak chatbot odpoví. Testovací zpráva se počítá do limitu zpráv. Kvůli ochraně před zneužitím jde poslat jedna zpráva za 10 minut a nejvýš 3 za den.</p>
 				</div>
 			</div>
 			<form id="swc-test" data-ajax="<?php echo esc_url( admin_url( 'admin-ajax.php' ) ); ?>" data-nonce="<?php echo esc_attr( wp_create_nonce( 'swc_test' ) ); ?>">
