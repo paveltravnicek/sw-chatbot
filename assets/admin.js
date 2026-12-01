@@ -61,3 +61,61 @@
 		} );
 	} );
 } )();
+
+/* Licence a využití: testovací okno (1 zpráva za 10 minut, nejvýš 3 denně). */
+( function () {
+	'use strict';
+	var f = document.getElementById( 'swc-test' );
+	if ( ! f ) { return; }
+	var out = document.getElementById( 'swc-test-vysledek' );
+	var info = document.getElementById( 'swc-test-info' );
+	var pole = f.querySelector( 'textarea' );
+	var btn = f.querySelector( 'button' );
+	function esc( s ) { return String( s ).replace( /[&<>"']/g, function ( c ) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ c ]; } ); }
+	// Stejné vykreslení jako ve widgetu: odstavce, odrážky a odkazy, nic jiného.
+	function md( text ) {
+		return String( text || '' ).replace( /\r/g, '' ).split( /\n{2,}/ ).map( function ( b ) {
+			var radky = b.split( '\n' );
+			var seznam = radky.every( function ( r ) { return /^\s*[-•*]\s+/.test( r ) || r.trim() === ''; } );
+			function inl( s ) {
+				s = esc( s );
+				s = s.replace( /\[([^\]]{1,200})\]\((https?:\/\/[^\s)]{1,500})\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>' );
+				return s.replace( /(^|[\s(])(https?:\/\/[^\s<)]{4,500})/g, '$1<a href="$2" target="_blank" rel="noopener">$2</a>' );
+			}
+			if ( seznam ) { return '<ul>' + radky.filter( function ( r ) { return r.trim() !== ''; } ).map( function ( r ) { return '<li>' + inl( r.replace( /^\s*[-•*]\s+/, '' ) ) + '</li>'; } ).join( '' ) + '</ul>'; }
+			return '<p>' + radky.map( inl ).join( '<br>' ) + '</p>';
+		} ).join( '' );
+	}
+	f.addEventListener( 'submit', function ( e ) {
+		e.preventDefault();
+		var dotaz = pole.value.trim();
+		if ( ! dotaz ) { pole.focus(); return; }
+		var d = new FormData();
+		d.append( 'action', 'swc_test' );
+		d.append( 'nonce', f.getAttribute( 'data-nonce' ) );
+		d.append( 'dotaz', dotaz );
+		btn.disabled = true; pole.disabled = true;
+		info.textContent = 'Chatbot píše odpověď…';
+		fetch( f.getAttribute( 'data-ajax' ), { method: 'POST', credentials: 'same-origin', body: d } )
+			.then( function ( r ) { return r.json(); } )
+			.then( function ( r ) {
+				var html = '<div class="swc-test-m swc-test-m--u">' + esc( dotaz ) + '</div>';
+				if ( r && r.ok ) {
+					html += '<div class="swc-test-m swc-test-m--a">' + md( r.text ) + '</div>';
+					if ( r.popisek ) { html += '<p class="swc-test-pozn">' + esc( r.popisek ) + '</p>'; }
+					pole.value = '';
+				} else {
+					html += '<p class="swc-test-pozn swc-test-pozn--chyba">' + esc( ( r && r.hlaska ) || 'Nepodařilo se odeslat.' ) + '</p>';
+				}
+				out.innerHTML = html; out.hidden = false;
+				var dalsi = ( r && r.dalsi ) || '';
+				info.textContent = [ r && r.vyuziti, dalsi ].filter( Boolean ).join( ' ' );
+				var lze = ! dalsi;
+				btn.disabled = ! lze; pole.disabled = ! lze;
+			} )
+			.catch( function () {
+				info.textContent = 'Spojení selhalo. Zkuste to prosím znovu.';
+				btn.disabled = false; pole.disabled = false;
+			} );
+	} );
+} )();

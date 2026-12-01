@@ -34,6 +34,11 @@ class SWC_Admin {
 		add_action( 'admin_post_swc_reindex', array( $this, 'handle_reindex' ) );
 		add_action( 'admin_post_swc_polozka', array( $this, 'handle_polozka' ) );
 		add_action( 'admin_post_swc_polozka_smazat', array( $this, 'handle_polozka_smazat' ) );
+		add_action( 'admin_post_swc_oprava_z', array( $this, 'handle_oprava_z' ) );
+		add_action( 'admin_post_swc_konv_smazat', array( $this, 'handle_konv_smazat' ) );
+		add_action( 'admin_post_swc_skryt', array( $this, 'handle_skryt' ) );
+		add_action( 'wp_ajax_swc_test', array( $this, 'ajax_test' ) );
+		add_action( 'admin_notices', array( $this, 'hlaska_nastenka' ) );
 	}
 
 	public static function zalozky() {
@@ -62,8 +67,8 @@ class SWC_Admin {
 		return add_query_arg( array_merge( array( 'page' => self::SLUG, 'tab' => $tab ), $navic ), admin_url( 'admin.php' ) );
 	}
 
-	private static function zpet( $tab, $zprava, $druh = 'ok' ) {
-		wp_safe_redirect( self::odkaz( $tab, array( 'swc_msg' => rawurlencode( $zprava ), 'swc_druh' => $druh ) ) );
+	private static function zpet( $tab, $zprava, $druh = 'ok', array $navic = array(), $kotva = '' ) {
+		wp_safe_redirect( self::odkaz( $tab, array_merge( $navic, array( 'swc_msg' => rawurlencode( $zprava ), 'swc_druh' => $druh ) ) ) . ( '' !== $kotva ? '#' . $kotva : '' ) );
 		exit;
 	}
 
@@ -141,7 +146,7 @@ class SWC_Admin {
 
 	private static function jen_s_licenci( $tab ) {
 		if ( ! SWC_Licence::je_platna() ) {
-			self::zpet( $tab, 'Bez platné licence jsou znalosti jen pro čtení.', 'warn' );
+			self::zpet( $tab, 'Bez platné licence je administrace jen pro čtení.', 'warn' );
 		}
 	}
 
@@ -193,6 +198,220 @@ class SWC_Admin {
 		self::jen_s_licenci( 'znalosti' );
 		SWC_Znalosti::smaz_polozku( isset( $_POST['id'] ) ? absint( $_POST['id'] ) : 0 );
 		self::zpet( 'znalosti', 'Smazáno.' );
+	}
+
+	/* ---------- Konverzace ---------- */
+
+	/** Kam se vrátit po akci v Konverzacích: stejný filtr, strana a otevřená konverzace. */
+	private static function konv_navrat( $konv = '' ) {
+		$n = array();
+		if ( isset( $_POST['filtr'] ) && in_array( $_POST['filtr'], array( 'bez', 'formular' ), true ) ) { // phpcs:ignore WordPress.Security.NonceVerification -- ověřeno v opravneni()
+			$n['filtr'] = sanitize_key( $_POST['filtr'] ); // phpcs:ignore WordPress.Security.NonceVerification
+		}
+		if ( ! empty( $_POST['strana'] ) && absint( $_POST['strana'] ) > 1 ) { // phpcs:ignore WordPress.Security.NonceVerification
+			$n['strana'] = absint( $_POST['strana'] ); // phpcs:ignore WordPress.Security.NonceVerification
+		}
+		if ( '' !== $konv ) {
+			$n['otevrit'] = $konv;
+		}
+		return $n;
+	}
+
+	/** Oprava odpovědi přímo z konverzace – uloží se do Znalostí jako oprava. */
+	public function handle_oprava_z() {
+		self::opravneni( 'swc_oprava_z' );
+		$v = SWC_Konverzace::vymena( isset( $_POST['vymena'] ) ? absint( $_POST['vymena'] ) : 0 );
+		$konv = $v ? $v['konverzace'] : '';
+		if ( ! SWC_Licence::je_platna() ) {
+			self::zpet( 'konverzace', 'Bez platné licence je administrace jen pro čtení.', 'warn', self::konv_navrat( $konv ) );
+		}
+		if ( ! $v ) {
+			self::zpet( 'konverzace', 'Konverzace už neexistuje (starší konverzace se po 30 dnech mažou).', 'warn', self::konv_navrat() );
+		}
+		$nazev = isset( $_POST['nazev'] ) ? (string) wp_unslash( $_POST['nazev'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- sanitizuje uloz_polozku()
+		$text = isset( $_POST['text'] ) ? (string) wp_unslash( $_POST['text'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+		$r = SWC_Znalosti::uloz_polozku( 'oprava', 0, $nazev, $text );
+		if ( $r[0] && ! empty( $r[2] ) ) {
+			SWC_Konverzace::nastav_opravu( (int) $v['id'], (int) $r[2] );
+			$r[1] = 'Oprava uložena do Znalostí. Na stejnou otázku teď chatbot odpoví podle ní.';
+		}
+		self::zpet( 'konverzace', $r[1], $r[0] ? 'ok' : 'warn', self::konv_navrat( $konv ), 'konv-' . $konv );
+	}
+
+	public function handle_konv_smazat() {
+		self::opravneni( 'swc_konv_smazat' );
+		SWC_Konverzace::smaz_konverzaci( isset( $_POST['konverzace'] ) ? sanitize_key( wp_unslash( $_POST['konverzace'] ) ) : '' );
+		self::zpet( 'konverzace', 'Konverzace smazána.', 'ok', self::konv_navrat() );
+	}
+
+	/* ---------- Testovací okno ---------- */
+
+	const TEST_ODSTUP = 600;   // 1 zpráva za 10 minut…
+	const TEST_DENNE  = 3;     // …a nejvýš 3 za den (stejné limity hlídá i Agent)
+
+	/** Časy odeslaných testovacích zpráv za posledních 24 h. */
+	private static function testy() {
+		$t = get_option( 'swc_testy', array() );
+		$t = is_array( $t ) ? array_map( 'intval', $t ) : array();
+		return array_values( array_filter( $t, function ( $x ) { return $x > time() - DAY_IN_SECONDS; } ) );
+	}
+
+	/** Kdy půjde poslat další testovací zprávu (0 = hned). */
+	private static function test_dalsi() {
+		$t = self::testy();
+		if ( ! $t ) {
+			return 0;
+		}
+		$kdy = max( $t ) + self::TEST_ODSTUP;
+		if ( count( $t ) >= self::TEST_DENNE ) {
+			sort( $t );
+			$kdy = max( $kdy, $t[ count( $t ) - self::TEST_DENNE ] + DAY_IN_SECONDS );
+		}
+		return $kdy > time() ? $kdy : 0;
+	}
+
+	private static function cas_text( $ts ) {
+		$dnes = wp_date( 'Y-m-d' );
+		$den = wp_date( 'Y-m-d', $ts );
+		if ( $den === $dnes ) {
+			return 'v ' . wp_date( 'G:i', $ts );
+		}
+		return ( wp_date( 'Y-m-d', time() + DAY_IN_SECONDS ) === $den ? 'zítra' : wp_date( 'j. n.', $ts ) ) . ' v ' . wp_date( 'G:i', $ts );
+	}
+
+	private static function test_dalsi_text() {
+		$kdy = self::test_dalsi();
+		return $kdy ? 'Další testovací zprávu můžete poslat ' . self::cas_text( $kdy ) . '.' : '';
+	}
+
+	public function ajax_test() {
+		if ( ! current_user_can( 'manage_options' ) || ! check_ajax_referer( 'swc_test', 'nonce', false ) ) {
+			wp_send_json( array( 'ok' => false, 'hlaska' => 'Nedostatečná oprávnění. Načtěte prosím stránku znovu.' ) );
+		}
+		if ( ! SWC_Licence::je_platna() ) {
+			wp_send_json( array( 'ok' => false, 'hlaska' => SWC_Licence::popis() ?: 'Licence není platná.' ) );
+		}
+		if ( (int) apply_filters( 'swc_pocet_znalosti', 0 ) < 1 ) {
+			wp_send_json( array( 'ok' => false, 'hlaska' => 'Nejdřív přidejte něco do Znalostí – chatbot zatím nemá z čeho odpovídat.' ) );
+		}
+		$dotaz = isset( $_POST['dotaz'] ) ? trim( mb_substr( sanitize_textarea_field( wp_unslash( $_POST['dotaz'] ) ), 0, 500 ) ) : '';
+		if ( '' === $dotaz ) {
+			wp_send_json( array( 'ok' => false, 'hlaska' => 'Napište dotaz.' ) );
+		}
+		if ( self::test_dalsi() ) {
+			wp_send_json( array( 'ok' => false, 'hlaska' => 'Testovací zprávu jde poslat jednou za 10 minut a nejvýš 3× za den. ' . self::test_dalsi_text(), 'dalsi' => self::test_dalsi_text() ) );
+		}
+		$odp = SWC_Agent::post(
+			'chat',
+			array(
+				'licence_key' => SWC_Licence::klic(),
+				'domain'      => SWC_Agent::domena(),
+				'dotaz'       => $dotaz,
+				'historie'    => array(),
+				'uryvky'      => SWC_Znalosti::vyber( $dotaz ),
+				'nastaveni'   => SWC_Nastaveni::pro_agenta(),
+				'test'        => true,
+			),
+			40
+		);
+		if ( null === $odp || empty( $odp['ok'] ) ) {
+			wp_send_json( array( 'ok' => false, 'hlaska' => 'Nepodařilo se spojit se Smart Websites. Zkuste to prosím za chvíli.' ) );
+		}
+		SWC_Licence::zapis_stav( $odp );
+		$stav = isset( $odp['stav'] ) ? sanitize_key( $odp['stav'] ) : '';
+		$duvod = isset( $odp['duvod'] ) ? sanitize_key( $odp['duvod'] ) : '';
+		if ( in_array( $stav, array( 'ok', 'nevim', 'mimo', 'nedostupne' ), true ) || 'test' === $duvod ) {
+			$t = self::testy();
+			$t[] = time();
+			update_option( 'swc_testy', $t, false );
+		}
+		$v = SWC_Licence::get()['vyuziti'];
+		$vyuziti = ! empty( $v['limit'] ) ? 'Využito ' . (int) $v['pouzito'] . ' z ' . (int) $v['limit'] . ' zpráv.' : '';
+		if ( 'limit' === $stav ) {
+			$h = array(
+				'test'  => 'Testovací zprávu jde poslat jednou za 10 minut a nejvýš 3× za den.',
+				'den'   => 'Dnešní strop zpráv je vyčerpaný. Návštěvníkům teď chatbot nabízí formulář.',
+				'mesic' => 'Zprávy pro toto období jsou vyčerpané. Návštěvníkům teď chatbot nabízí formulář.',
+			);
+			wp_send_json( array( 'ok' => false, 'hlaska' => ( isset( $h[ $duvod ] ) ? $h[ $duvod ] : 'Limit zpráv je vyčerpaný.' ) . ' ' . self::test_dalsi_text(), 'dalsi' => self::test_dalsi_text() ) );
+		}
+		if ( 'bez_licence' === $stav ) {
+			wp_send_json( array( 'ok' => false, 'hlaska' => SWC_Licence::popis() ?: 'Licence není platná.' ) );
+		}
+		if ( 'nedostupne' === $stav ) {
+			wp_send_json( array( 'ok' => false, 'hlaska' => 'AI teď neodpověděla. Návštěvníkům by se v takové chvíli ukázal formulář. ' . self::test_dalsi_text(), 'dalsi' => self::test_dalsi_text() ) );
+		}
+		$popisky = array(
+			'nevim' => 'Chatbot odpověď nezná – návštěvníkovi by nabídl formulář. Doplňte informaci do Znalostí.',
+			'mimo'  => 'Dotaz chatbot vyhodnotil jako mimo téma webu.',
+		);
+		wp_send_json(
+			array(
+				'ok'      => true,
+				'stav'    => $stav,
+				'text'    => isset( $odp['text'] ) ? (string) $odp['text'] : '',
+				'popisek' => isset( $popisky[ $stav ] ) ? $popisky[ $stav ] : '',
+				'vyuziti' => $vyuziti,
+				'dalsi'   => self::test_dalsi_text(),
+			)
+		);
+	}
+
+	/* ---------- Hláška v nástěnce (80 / 100 %) ---------- */
+
+	/** [úroveň, klíč pro skrytí] nebo null, když není co hlásit. */
+	private static function hlaska_uroven() {
+		if ( ! SWC_Licence::je_platna() ) {
+			return null;
+		}
+		$v = SWC_Licence::get()['vyuziti'];
+		if ( empty( $v['limit'] ) ) {
+			return null;
+		}
+		$pct = $v['pouzito'] / $v['limit'] * 100;
+		if ( $pct < 80 ) {
+			return null;
+		}
+		$u = $pct >= 100 ? 100 : 80;
+		return array( $u, $u . '|' . $v['obnova_text'] );
+	}
+
+	public function hlaska_nastenka() {
+		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+		if ( ! $screen || 'dashboard' !== $screen->id || ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
+		$h = self::hlaska_uroven();
+		if ( ! $h || get_user_meta( get_current_user_id(), 'swc_skryto', true ) === $h[1] ) {
+			return;
+		}
+		$v = SWC_Licence::get()['vyuziti'];
+		$obnova = $v['obnova_text'] ? ( ! empty( $v['zkusebni'] ) ? 'Zkušební období končí ' : 'Zprávy se obnoví ' ) . $v['obnova_text'] . '.' : '';
+		if ( 100 === $h[0] ) {
+			$text = sprintf( 'Zprávy jsou vyčerpané (%d z %d), takže chatbot teď návštěvníkům místo odpovědí nabízí kontaktní formulář. %s Pokud potřebujete víc zpráv, napište nám na info@smart-websites.cz.', (int) $v['pouzito'], (int) $v['limit'], $obnova );
+		} else {
+			$text = sprintf( 'Vyčerpáno %d %% zpráv (%d z %d). %s Po vyčerpání bude chatbot návštěvníkům nabízet jen kontaktní formulář.', (int) floor( $v['pouzito'] / $v['limit'] * 100 ), (int) $v['pouzito'], (int) $v['limit'], $obnova );
+		}
+		$skryt = wp_nonce_url( admin_url( 'admin-post.php?action=swc_skryt' ), 'swc_skryt' );
+		?>
+		<div class="notice notice-<?php echo 100 === $h[0] ? 'error' : 'warning'; ?>">
+			<p><strong>Chatbot:</strong> <?php echo esc_html( $text ); ?>
+				<a href="<?php echo esc_url( self::odkaz( 'vyuziti' ) ); ?>">Využití</a> · <a href="<?php echo esc_url( $skryt ); ?>">Skrýt</a></p>
+		</div>
+		<?php
+	}
+
+	public function handle_skryt() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( 'Nedostatečná oprávnění.', '', array( 'response' => 403 ) );
+		}
+		check_admin_referer( 'swc_skryt' );
+		$h = self::hlaska_uroven();
+		if ( $h ) {
+			update_user_meta( get_current_user_id(), 'swc_skryto', $h[1] );
+		}
+		wp_safe_redirect( admin_url() );
+		exit;
 	}
 
 	/* ---------- Stránka ---------- */
@@ -255,7 +474,7 @@ class SWC_Admin {
 				} elseif ( 'znalosti' === $tab ) {
 					$this->tab_znalosti( $platna );
 				} else {
-					$this->tab_pripravujeme( $tab );
+					$this->tab_konverzace( $platna );
 				}
 				?>
 			</div>
@@ -440,7 +659,201 @@ class SWC_Admin {
 				<p class="description">Využití se ukáže, jakmile bude licence platná.</p>
 			<?php endif; ?>
 		</div>
+
 		<?php
+		$platna = SWC_Licence::je_platna();
+		$ma_znalosti = (int) apply_filters( 'swc_pocet_znalosti', 0 ) > 0;
+		$dalsi = self::test_dalsi_text();
+		$lze = $platna && $ma_znalosti && '' === $dalsi;
+		?>
+		<div class="swc-card" id="swc-test-karta">
+			<div class="swc-card-head">
+				<div class="swc-card-head-text">
+					<h2>Vyzkoušet chatbota</h2>
+					<p class="swc-card-sub">Zeptejte se jako návštěvník a uvidíte, jak chatbot odpoví – i když je na webu zatím vypnutý. Testovací zpráva se počítá do limitu zpráv. Kvůli ochraně před zneužitím jde poslat jedna zpráva za 10 minut a nejvýš 3 za den.</p>
+				</div>
+			</div>
+			<form id="swc-test" data-ajax="<?php echo esc_url( admin_url( 'admin-ajax.php' ) ); ?>" data-nonce="<?php echo esc_attr( wp_create_nonce( 'swc_test' ) ); ?>">
+				<label class="screen-reader-text" for="swc-test-dotaz">Testovací dotaz</label>
+				<div class="swc-licence-actions">
+					<textarea id="swc-test-dotaz" name="dotaz" class="swc-input swc-textarea" rows="2" maxlength="500" placeholder="Např. Jakou máte otevírací dobu?"<?php disabled( ! $lze ); ?>></textarea>
+					<button type="submit" class="button button-primary swc-btn"<?php disabled( ! $lze ); ?>>Odeslat</button>
+				</div>
+				<p class="description" id="swc-test-info" role="status">
+					<?php
+					if ( ! $platna ) {
+						echo esc_html( 'Vyzkoušet jde až s platnou licencí.' );
+					} elseif ( ! $ma_znalosti ) {
+						echo esc_html( 'Nejdřív přidejte něco do Znalostí – chatbot zatím nemá z čeho odpovídat.' );
+					} else {
+						echo esc_html( $dalsi );
+					}
+					?>
+				</p>
+			</form>
+			<div class="swc-test-vysledek" id="swc-test-vysledek" hidden></div>
+		</div>
+		<?php
+	}
+
+	private function tab_konverzace( $platna ) {
+		SWC_Konverzace::uklid();
+		// phpcs:disable WordPress.Security.NonceVerification -- jen čtení (filtr, stránkování)
+		$filtr = isset( $_GET['filtr'] ) && in_array( $_GET['filtr'], array( 'bez', 'formular' ), true ) ? sanitize_key( $_GET['filtr'] ) : '';
+		$strana = isset( $_GET['strana'] ) ? max( 1, absint( $_GET['strana'] ) ) : 1;
+		$otevrit = isset( $_GET['otevrit'] ) ? sanitize_key( wp_unslash( $_GET['otevrit'] ) ) : '';
+		// phpcs:enable
+		$souhrn = SWC_Konverzace::souhrn();
+		list( $seznam, $celkem ) = SWC_Konverzace::seznam( $filtr, $strana );
+		$stran = max( 1, (int) ceil( $celkem / SWC_Konverzace::NA_STRANU ) );
+		$akce = esc_url( admin_url( 'admin-post.php' ) );
+		$zakl = array_filter( array( 'filtr' => $filtr ) );
+		$filtry = array(
+			''         => 'Všechny',
+			'bez'      => 'Bez odpovědi',
+			'formular' => 'S odeslaným formulářem',
+		);
+		$navrat = function () use ( $filtr, $strana ) {
+			if ( '' !== $filtr ) {
+				echo '<input type="hidden" name="filtr" value="' . esc_attr( $filtr ) . '">';
+			}
+			if ( $strana > 1 ) {
+				echo '<input type="hidden" name="strana" value="' . (int) $strana . '">';
+			}
+		};
+		?>
+		<div class="swc-card">
+			<div class="swc-card-head">
+				<div class="swc-card-head-text">
+					<h2>Konverzace</h2>
+					<p class="swc-card-sub">Na co se návštěvníci ptali za posledních 30 dní. Starší konverzace se automaticky mažou. Když chatbot odpověděl špatně nebo nevěděl, opravte odpověď – uloží se do Znalostí a příště už odpoví správně.</p>
+				</div>
+			</div>
+			<div class="swc-licence-grid swc-licence-grid--4">
+				<div class="swc-licence-item"><span class="swc-licence-label">Konverzací</span><span class="swc-licence-value"><?php echo (int) $souhrn['konverzaci']; ?></span></div>
+				<div class="swc-licence-item"><span class="swc-licence-label">Dotazů</span><span class="swc-licence-value"><?php echo (int) $souhrn['dotazu']; ?></span></div>
+				<div class="swc-licence-item"><span class="swc-licence-label">Bez odpovědi</span><span class="swc-licence-value"><?php echo (int) $souhrn['bez']; ?><?php echo $souhrn['dotazu'] ? ' <small>(' . (int) round( $souhrn['bez'] / $souhrn['dotazu'] * 100 ) . ' %)</small>' : ''; ?></span></div>
+				<div class="swc-licence-item"><span class="swc-licence-label">Odeslaných formulářů</span><span class="swc-licence-value"><?php echo (int) $souhrn['formulare']; ?></span></div>
+			</div>
+		</div>
+
+		<nav class="swc-filtry" aria-label="Filtr konverzací">
+			<?php foreach ( $filtry as $k => $l ) : ?>
+				<a class="swc-filtr<?php echo $k === $filtr ? ' is-active' : ''; ?>" href="<?php echo esc_url( self::odkaz( 'konverzace', array_filter( array( 'filtr' => $k ) ) ) ); ?>"<?php echo $k === $filtr ? ' aria-current="page"' : ''; ?>><?php echo esc_html( $l ); ?></a>
+			<?php endforeach; ?>
+		</nav>
+
+		<?php if ( ! $seznam ) : ?>
+			<div class="swc-card swc-blank">
+				<p><?php echo esc_html( '' === $filtr ? 'Zatím tu nejsou žádné konverzace. Jakmile se návštěvníci začnou chatbota ptát, uvidíte je tady.' : 'Žádná konverzace tomuto filtru neodpovídá.' ); ?></p>
+			</div>
+			<?php
+			return;
+		endif;
+		?>
+
+		<div class="swc-konverzace">
+			<?php foreach ( $seznam as $k ) :
+				$od = strtotime( $k['od'] . ' UTC' );
+				$prvni = '';
+				foreach ( $k['vymeny'] as $v ) {
+					if ( '' !== $v['dotaz'] ) {
+						$prvni = $v['dotaz'];
+						break;
+					}
+				}
+				$id = 'konv-' . $k['konverzace'];
+				?>
+				<details class="swc-konv" id="<?php echo esc_attr( $id ); ?>"<?php echo $otevrit === $k['konverzace'] ? ' open' : ''; ?>>
+					<summary>
+						<span class="swc-konv-cas"><?php echo esc_html( wp_date( 'j. n. Y G:i', $od ) ); ?></span>
+						<span class="swc-konv-prvni"><?php echo esc_html( '' !== $prvni ? ( mb_strlen( $prvni ) > 90 ? mb_substr( $prvni, 0, 89 ) . '…' : $prvni ) : 'Jen zpráva z formuláře' ); ?></span>
+						<span class="swc-konv-meta">
+							<?php if ( (int) $k['dotazu'] ) : ?><span class="swc-stitek"><?php echo (int) $k['dotazu']; ?> <?php echo esc_html( self::sklonuj( (int) $k['dotazu'], 'dotaz', 'dotazy', 'dotazů' ) ); ?></span><?php endif; ?>
+							<?php if ( (int) $k['bez'] ) : ?><span class="swc-stitek swc-stitek--warn">bez odpovědi <?php echo (int) $k['bez']; ?></span><?php endif; ?>
+							<?php if ( (int) $k['formulare'] ) : ?><span class="swc-stitek swc-stitek--ok">formulář</span><?php endif; ?>
+						</span>
+					</summary>
+					<div class="swc-konv-telo">
+						<?php foreach ( $k['vymeny'] as $v ) :
+							$cas = wp_date( 'G:i', strtotime( $v['cas'] . ' UTC' ) );
+							if ( 'formular' === $v['stav'] ) :
+								?>
+								<p class="swc-vymena-info"><?php echo esc_html( $cas ); ?> · Návštěvník poslal zprávu přes kontaktní formulář (přišla vám e-mailem).</p>
+								<?php
+								continue;
+							endif;
+							$pop = SWC_Konverzace::stav_popisek( $v['stav'] );
+							$neodpovedel = in_array( $v['stav'], array( 'limit', 'nedostupne', 'offline', 'bez_licence' ), true );
+							$navrh = in_array( $v['stav'], array( 'ok' ), true ) ? self::prosty_text( $v['odpoved'] ) : '';
+							?>
+							<div class="swc-vymena">
+								<div class="swc-vymena-radek swc-vymena-radek--u">
+									<span class="swc-vymena-kdo">Návštěvník <span><?php echo esc_html( $cas ); ?><?php echo '' !== $v['stranka'] ? ' · ' . esc_html( $v['stranka'] ) : ''; ?></span></span>
+									<div class="swc-vymena-text"><?php echo nl2br( esc_html( $v['dotaz'] ) ); ?></div>
+								</div>
+								<div class="swc-vymena-radek swc-vymena-radek--a">
+									<span class="swc-vymena-kdo">Chatbot<?php if ( $pop ) : ?> <span class="swc-stitek swc-stitek--<?php echo esc_attr( $pop[1] ); ?>"><?php echo esc_html( $pop[0] ); ?></span><?php endif; ?></span>
+									<div class="swc-vymena-text"><?php echo $neodpovedel ? '<em>Neodpověděl, návštěvníkovi nabídl kontaktní formulář.</em>' : nl2br( esc_html( self::prosty_text( $v['odpoved'] ) ) ); ?></div>
+								</div>
+								<?php if ( (int) $v['oprava_id'] ) : ?>
+									<p class="swc-vymena-opraveno"><span class="swc-stitek swc-stitek--ok">Opraveno</span> <a href="<?php echo esc_url( self::odkaz( 'znalosti', array( 'upravit' => (int) $v['oprava_id'] ) ) . '#swc-oprava' ); ?>">Zobrazit opravu ve Znalostech</a></p>
+								<?php elseif ( $platna ) : ?>
+									<details class="swc-opravit">
+										<summary class="button swc-btn">Opravit odpověď</summary>
+										<form method="post" action="<?php echo $akce; ?>" class="swc-polozka-form">
+											<input type="hidden" name="action" value="swc_oprava_z">
+											<input type="hidden" name="vymena" value="<?php echo (int) $v['id']; ?>">
+											<?php $navrat(); ?>
+											<?php wp_nonce_field( 'swc_oprava_z', 'swc_nonce' ); ?>
+											<div class="swc-field">
+												<label class="swc-label" for="swc-oz-n-<?php echo (int) $v['id']; ?>">Otázka</label>
+												<input type="text" id="swc-oz-n-<?php echo (int) $v['id']; ?>" name="nazev" class="swc-input" maxlength="<?php echo (int) SWC_Znalosti::MAX_OTAZKA; ?>" value="<?php echo esc_attr( mb_substr( $v['dotaz'], 0, SWC_Znalosti::MAX_OTAZKA ) ); ?>" required>
+											</div>
+											<div class="swc-field">
+												<label class="swc-label" for="swc-oz-t-<?php echo (int) $v['id']; ?>">Správná odpověď</label>
+												<textarea id="swc-oz-t-<?php echo (int) $v['id']; ?>" name="text" class="swc-input swc-textarea" rows="3" maxlength="<?php echo (int) SWC_Znalosti::MAX_ODPOVED; ?>" data-swc-pocitadlo="swc-oz-c-<?php echo (int) $v['id']; ?>" required><?php echo esc_textarea( mb_substr( $navrh, 0, SWC_Znalosti::MAX_ODPOVED ) ); ?></textarea>
+												<p class="description"><span id="swc-oz-c-<?php echo (int) $v['id']; ?>"><?php echo (int) mb_strlen( mb_substr( $navrh, 0, SWC_Znalosti::MAX_ODPOVED ) ); ?></span> / <?php echo (int) SWC_Znalosti::MAX_ODPOVED; ?> znaků</p>
+											</div>
+											<div class="swc-actions swc-actions--inline">
+												<button type="submit" class="button button-primary swc-btn">Uložit opravu</button>
+											</div>
+										</form>
+									</details>
+								<?php endif; ?>
+							</div>
+						<?php endforeach; ?>
+						<?php if ( $platna ) : ?>
+							<form method="post" action="<?php echo $akce; ?>" class="swc-konv-smazat" onsubmit="return confirm('Opravdu smazat celou konverzaci?');">
+								<input type="hidden" name="action" value="swc_konv_smazat">
+								<input type="hidden" name="konverzace" value="<?php echo esc_attr( $k['konverzace'] ); ?>">
+								<?php $navrat(); ?>
+								<?php wp_nonce_field( 'swc_konv_smazat', 'swc_nonce' ); ?>
+								<button type="submit" class="button swc-btn swc-btn--del">Smazat konverzaci</button>
+							</form>
+						<?php endif; ?>
+					</div>
+				</details>
+			<?php endforeach; ?>
+		</div>
+
+		<?php if ( $stran > 1 ) : ?>
+			<nav class="swc-strankovani" aria-label="Stránkování">
+				<?php if ( $strana > 1 ) : ?><a class="button swc-btn" href="<?php echo esc_url( self::odkaz( 'konverzace', array_merge( $zakl, $strana > 2 ? array( 'strana' => $strana - 1 ) : array() ) ) ); ?>">← Novější</a><?php endif; ?>
+				<span>Strana <?php echo (int) $strana; ?> z <?php echo (int) $stran; ?></span>
+				<?php if ( $strana < $stran ) : ?><a class="button swc-btn" href="<?php echo esc_url( self::odkaz( 'konverzace', array_merge( $zakl, array( 'strana' => $strana + 1 ) ) ) ); ?>">Starší →</a><?php endif; ?>
+			</nav>
+		<?php endif; ?>
+		<?php
+	}
+
+	private static function sklonuj( $n, $jeden, $dva, $pet ) {
+		return 1 === $n ? $jeden : ( $n >= 2 && $n <= 4 ? $dva : $pet );
+	}
+
+	/** Odpověď bota bez markdownu: [text](url) → „text (url)“. */
+	private static function prosty_text( $t ) {
+		return (string) preg_replace( '/\[([^\]]{1,200})\]\((https?:\/\/[^\s)]{1,500})\)/', '$1 ($2)', (string) $t );
 	}
 
 	private function tab_vzhled( $platna ) {
@@ -718,16 +1131,4 @@ class SWC_Admin {
 		<?php
 	}
 
-	private function tab_pripravujeme( $tab ) {
-		$co = array(
-			'konverzace' => 'Historie konverzací za 30 dní, filtr „bez odpovědi“ a oprava odpovědi jedním klikem.',
-		);
-		?>
-		<div class="swc-card swc-blank">
-			<h2><?php echo esc_html( self::zalozky()[ $tab ] ); ?></h2>
-			<p><?php echo esc_html( isset( $co[ $tab ] ) ? $co[ $tab ] : '' ); ?></p>
-			<p class="description">Přibude v další verzi pluginu.</p>
-		</div>
-		<?php
-	}
 }

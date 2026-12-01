@@ -201,7 +201,10 @@ class SWC_Frontend {
 		if ( '' === $dotaz ) {
 			wp_send_json( array( 'ok' => false, 'stav' => 'prazdny' ) );
 		}
+		$konv = SWC_Konverzace::klic( self::relace(), isset( $in['konverzace'] ) ? $in['konverzace'] : '' );
+		$stranka = isset( $in['stranka'] ) ? (string) $in['stranka'] : '';
 		if ( ! self::bot_bezi() ) {
+			do_action( 'swc_po_zprave', $konv, $dotaz, 'offline', '', $stranka );
 			wp_send_json( array( 'ok' => true, 'stav' => 'offline', 'formular' => true, 'hlaska' => $texty['offline'] ) );
 		}
 		$odp = SWC_Agent::post(
@@ -219,13 +222,15 @@ class SWC_Frontend {
 			40
 		);
 		if ( null === $odp || empty( $odp['ok'] ) ) {
+			do_action( 'swc_po_zprave', $konv, $dotaz, 'nedostupne', '', $stranka );
 			wp_send_json( array( 'ok' => true, 'stav' => 'nedostupne', 'formular' => true, 'hlaska' => $texty['offline'] ) );
 		}
 		// Každá odpověď nese aktuální využití a stav licence – plugin si je uloží.
 		SWC_Licence::zapis_stav( $odp );
 		$stav = isset( $odp['stav'] ) ? sanitize_key( $odp['stav'] ) : 'nedostupne';
 		$text = isset( $odp['text'] ) ? (string) $odp['text'] : '';
-		do_action( 'swc_po_zprave', self::relace(), $dotaz, $stav, $text );
+		// Historie konverzací (SWC_Konverzace) – texty zůstávají jen v databázi tohoto webu.
+		do_action( 'swc_po_zprave', $konv, $dotaz, $stav, $text, $stranka );
 		if ( in_array( $stav, array( 'ok', 'nevim' ), true ) ) {
 			wp_send_json( array( 'ok' => true, 'stav' => $stav, 'text' => $text, 'formular' => ! empty( $odp['formular'] ) ) );
 		}
@@ -290,7 +295,7 @@ class SWC_Frontend {
 			$t = str_replace( array( '{web}', '{historie}' ), array( $web, trim( $hist_text ) ), $texty['potvrzeni_email'] );
 			wp_mail( $email, 'Potvrzení přijetí zprávy – ' . $web, $t, array( 'Content-Type: text/plain; charset=UTF-8' ) );
 		}
-		do_action( 'swc_po_formulari', self::relace(), $email );
+		do_action( 'swc_po_formulari', SWC_Konverzace::klic( self::relace(), isset( $in['konverzace'] ) ? $in['konverzace'] : '' ), $stranka );
 		wp_send_json( array( 'ok' => true, 'hlaska' => str_replace( '{email}', $email, $texty['odeslano'] ) ) );
 	}
 }

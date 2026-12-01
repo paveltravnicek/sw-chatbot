@@ -536,8 +536,9 @@ class SWC_Znalosti {
 			$wpdb->update( $t, $data, array( 'id' => (int) $id, 'typ' => $typ ) );
 		} else {
 			$wpdb->insert( $t, $data );
+			$id = (int) $wpdb->insert_id;
 		}
-		return array( true, 'oprava' === $typ ? 'Oprava uložena.' : 'Položka uložena.' );
+		return array( true, 'oprava' === $typ ? 'Oprava uložena.' : 'Položka uložena.', (int) $id );
 	}
 
 	public static function smaz_polozku( $id ) {

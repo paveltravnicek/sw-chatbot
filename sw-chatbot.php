@@ -3,7 +3,7 @@
  * Plugin Name:       Chatbot
  * Plugin URI:        https://smart-websites.cz/
  * Description:       Chytrý pomocník pro návštěvníky webu. Odpoví na jejich dotazy podle obsahu webu, a když si neví rady, nabídne kontaktní formulář.
- * Version:           0.5.1
+ * Version:           0.6.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Smart Websites
@@ -20,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'SWC_VERSION', '0.5.1' );
+define( 'SWC_VERSION', '0.6.0' );
 define( 'SWC_FILE', __FILE__ );
 define( 'SWC_DIR', plugin_dir_path( __FILE__ ) );
 define( 'SWC_URL', plugin_dir_url( __FILE__ ) );
@@ -33,6 +33,7 @@ require_once SWC_DIR . 'includes/class-swc-nastaveni.php';
 require_once SWC_DIR . 'includes/class-swc-agent.php';
 require_once SWC_DIR . 'includes/class-swc-licence.php';
 require_once SWC_DIR . 'includes/class-swc-znalosti.php';
+require_once SWC_DIR . 'includes/class-swc-konverzace.php';
 require_once SWC_DIR . 'includes/class-swc-vzhled.php';
 require_once SWC_DIR . 'includes/class-swc-frontend.php';
 require_once SWC_DIR . 'includes/class-swc-admin.php';
@@ -66,6 +67,7 @@ if ( file_exists( $swc_puc ) ) {
 function swc_init() {
 	SWC_Licence::instance();
 	SWC_Znalosti::instance();
+	SWC_Konverzace::instance();
 	SWC_Frontend::instance();
 	if ( is_admin() ) {
 		SWC_Admin::instance();
@@ -78,6 +80,7 @@ register_activation_hook(
 	function () {
 		SWC_Licence::schedule_cron();
 		SWC_Znalosti::install();
+		SWC_Konverzace::install();
 	}
 );
 
@@ -86,5 +89,6 @@ register_deactivation_hook(
 	function () {
 		SWC_Licence::clear_cron();
 		SWC_Znalosti::clear_cron();
+		SWC_Konverzace::clear_cron();
 	}
 );

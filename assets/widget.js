@@ -14,9 +14,12 @@
 	var V = CFG.velikost === 64 ? 64 : 48;
 
 	/* ── Stav (sessionStorage – jen pohodlí, bez něj widget funguje taky) ── */
-	var st = { zpravy: [], otevreno: false, nevim: 0 };
+	function noveId() { var a = new Uint8Array( 8 ); try { crypto.getRandomValues( a ); } catch ( e ) { for ( var i = 0; i < 8; i++ ) { a[ i ] = Math.random() * 256; } } return Array.prototype.map.call( a, function ( b ) { return ( '0' + b.toString( 16 ) ).slice( -2 ); } ).join( '' ); }
+	var st = { zpravy: [], otevreno: false, nevim: 0, konv: '' };
 	try { var ul = JSON.parse( sessionStorage.getItem( KLIC ) || 'null' ); if ( ul && typeof ul === 'object' ) { st = Object.assign( st, ul ); } } catch ( e ) {}
-	function uloz() { try { sessionStorage.setItem( KLIC, JSON.stringify( { zpravy: st.zpravy.slice( -60 ), otevreno: st.otevreno, nevim: st.nevim } ) ); } catch ( e ) {} }
+	if ( ! /^[a-f0-9]{16}$/.test( st.konv || '' ) ) { st.konv = noveId(); }
+	function uloz() { try { sessionStorage.setItem( KLIC, JSON.stringify( { zpravy: st.zpravy.slice( -60 ), otevreno: st.otevreno, nevim: st.nevim, konv: st.konv } ) ); } catch ( e ) {} }
+	function stranka() { return location.href.split( '#' )[ 0 ].slice( 0, 300 ); }
 
 	var token = '', rezim = '', ceka = false;
 
@@ -229,7 +232,7 @@
 		}
 		f.addEventListener( 'submit', function ( e ) {
 			e.preventDefault();
-			var d = { token: token, historie: historie(), stranka: location.href.split( '#' )[ 0 ].slice( 0, 300 ), souhlas: f.elements.souhlas.checked ? 1 : 0 };
+			var d = { token: token, konverzace: st.konv, historie: historie(), stranka: stranka(), souhlas: f.elements.souhlas.checked ? 1 : 0 };
 			[ 'jmeno', 'email', 'zprava', 'web' ].forEach( function ( k ) { d[ k ] = ( f.elements[ k ] && f.elements[ k ].value ) || ''; } );
 			odeslat.disabled = true; chyba.textContent = '';
 			api( 'formular', d ).then( function ( r ) {
@@ -254,7 +257,7 @@
 		vstup.value = ''; vyska();
 		st.zpravy.push( { r: 'u', t: t } ); ceka = true; uloz(); vykresli();
 		btnSend.disabled = true;
-		api( 'zprava', { token: token, text: t, historie: hist } ).then( function ( r ) {
+		api( 'zprava', { token: token, konverzace: st.konv, stranka: stranka(), text: t, historie: hist } ).then( function ( r ) {
 			ceka = false; btnSend.disabled = false;
 			if ( r && r.ok && ( r.stav === 'ok' || r.stav === 'nevim' ) ) {
 				var nevim = r.stav === 'nevim';
@@ -304,7 +307,7 @@
 	btnZavrit.addEventListener( 'click', zavri );
 	btnNapsat.addEventListener( 'click', function () { formular( '' ); } );
 	btnNova.addEventListener( 'click', function () {
-		st.zpravy = []; st.nevim = 0; uloz(); vykresli();
+		st.zpravy = []; st.nevim = 0; st.konv = noveId(); uloz(); vykresli();
 		if ( rezim === 'chat' ) { patickaChat(); vstup.focus(); } else { formular( T.offline ); }
 	} );
 	btnSend.addEventListener( 'click', posli );
