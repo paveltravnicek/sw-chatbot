@@ -661,7 +661,8 @@ class SWC_Admin {
 			<?php if ( ! empty( $v['limit'] ) ) : ?>
 				<p class="swc-vyuziti"><strong><?php echo (int) $v['pouzito']; ?> z <?php echo (int) $v['limit']; ?> zpráv</strong><?php echo $v['obnova_text'] ? ', ' . ( ! empty( $v['zkusebni'] ) ? 'zkušební období do ' : 'obnova ' ) . esc_html( $v['obnova_text'] ) : ''; ?></p>
 				<div class="swc-bar<?php echo $pct >= 100 ? ' is-full' : ( $pct >= 80 ? ' is-warn' : '' ); ?>" role="progressbar" aria-valuenow="<?php echo (int) $pct; ?>" aria-valuemin="0" aria-valuemax="100" aria-label="Využití zpráv"><span style="width:<?php echo (int) $pct; ?>%"></span></div>
-				<p class="description">Dnes <?php echo (int) $v['dnes']; ?> z <?php echo (int) $v['denni_limit']; ?> (denní strop, ať jeden den nespotřebuje celý měsíc). Po vyčerpání chatbot nabídne návštěvníkům formulář.</p>
+				<?php $dnes_n = ( empty( $v['den'] ) || wp_date( 'Y-m-d', null, new DateTimeZone( 'Europe/Prague' ) ) === $v['den'] ) ? (int) $v['dnes'] : 0; ?>
+				<p class="description">Dnes <?php echo (int) $dnes_n; ?> z <?php echo (int) $v['denni_limit']; ?> (denní strop, ať jeden den nespotřebuje celý měsíc). Po vyčerpání chatbot nabídne návštěvníkům formulář.</p>
 			<?php else : ?>
 				<p class="description">Využití se ukáže, jakmile bude licence platná.</p>
 			<?php endif; ?>

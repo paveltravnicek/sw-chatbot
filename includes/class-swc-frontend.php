@@ -38,13 +38,26 @@ class SWC_Frontend {
 
 	/* ---------- Stav ---------- */
 
-	/** Smí bot odpovídat? Licence, zapnutí v Nastavení, neprázdné znalosti a nevyčerpané zprávy. */
-	public static function bot_bezi() {
+	/**
+	 * Smí bot odpovídat? Licence, zapnutí v Nastavení, neprázdné znalosti a nevyčerpané zprávy.
+	 * Podle posledního známého využití: když je vyčerpaný pool nebo dnešní strop, nová
+	 * konverzace rovnou nabídne formulář (rozběhlou konverzaci nechá Agent dojet s rezervou).
+	 */
+	public static function bot_bezi( $rozbehla = false ) {
 		if ( ! SWC_Licence::je_platna() || ! SWC_Nastaveni::get()['zapnuto'] || (int) apply_filters( 'swc_pocet_znalosti', 0 ) < 1 ) {
 			return false;
 		}
+		if ( $rozbehla ) {
+			return true;   // rozběhlou konverzaci (i po přechodu na jinou stránku) nechá Agent dojet s rezervou
+		}
 		$v = SWC_Licence::get()['vyuziti'];
-		if ( ! empty( $v['limit'] ) && (int) $v['pouzito'] >= (int) $v['limit'] ) {
+		$obnoveno = ! empty( $v['obnova'] ) && (int) $v['obnova'] <= time();
+		if ( ! empty( $v['limit'] ) && (int) $v['pouzito'] >= (int) $v['limit'] && ! $obnoveno ) {
+			return false;
+		}
+		// Dnešní strop platí jen pro den, ke kterému se údaj vztahuje (pražský den jako v Agentovi).
+		$dnes = wp_date( 'Y-m-d', null, new DateTimeZone( 'Europe/Prague' ) );
+		if ( ! empty( $v['denni_limit'] ) && isset( $v['den'] ) && $v['den'] === $dnes && (int) $v['dnes'] >= (int) $v['denni_limit'] && ! $obnoveno ) {
 			return false;
 		}
 		return true;
@@ -172,17 +185,29 @@ class SWC_Frontend {
 		return $out;
 	}
 
+	/** Rozběhlá konverzace = v historii je dotaz návštěvníka i odpověď bota (stejně jako v Agentovi). */
+	private static function rozbehla( $h ) {
+		$role = array();
+		foreach ( is_array( $h ) ? $h : array() as $z ) {
+			if ( is_array( $z ) && ! empty( $z['text'] ) ) {
+				$role[ ( isset( $z['role'] ) && 'assistant' === $z['role'] ) ? 'a' : 'u' ] = true;
+			}
+		}
+		return isset( $role['a'], $role['u'] );
+	}
+
 	/* ---------- Akce ---------- */
 
 	/** Otevření widgetu: čerstvý token (stránka může být z cache) a režim chat / jen formulář. */
 	public function ajax_start() {
 		self::bez_cache();
+		$in = self::vstup();
 		$relace = self::relace();
 		wp_send_json(
 			array(
 				'ok'    => true,
 				'token' => self::token_pro( $relace ),
-				'rezim' => self::bot_bezi() ? 'chat' : 'formular',
+				'rezim' => self::bot_bezi( ! empty( $in['rozbehla'] ) ) ? 'chat' : 'formular',
 			)
 		);
 	}
@@ -203,7 +228,7 @@ class SWC_Frontend {
 		}
 		$konv = SWC_Konverzace::klic( self::relace(), isset( $in['konverzace'] ) ? $in['konverzace'] : '' );
 		$stranka = isset( $in['stranka'] ) ? (string) $in['stranka'] : '';
-		if ( ! self::bot_bezi() ) {
+		if ( ! self::bot_bezi( self::rozbehla( isset( $in['historie'] ) ? $in['historie'] : array() ) ) ) {
 			do_action( 'swc_po_zprave', $konv, $dotaz, 'offline', '', $stranka );
 			wp_send_json( array( 'ok' => true, 'stav' => 'offline', 'formular' => true, 'hlaska' => $texty['offline'] ) );
 		}

@@ -297,7 +297,9 @@
 	function vyska() { vstup.style.height = 'auto'; vstup.style.height = Math.min( vstup.scrollHeight, 120 ) + 'px'; }
 
 	function start( tise ) {
-		return api( 'start' ).then( function ( s ) {
+		// Rozběhlá konverzace (třeba po přechodu na jinou stránku) dojede i po vyčerpání limitu.
+		var rozbehla = st.zpravy.some( function ( z ) { return z.r === 'u'; } ) && st.zpravy.some( function ( z ) { return z.r === 'a' && ! z.sys; } );
+		return api( 'start', { rozbehla: rozbehla ? 1 : 0 } ).then( function ( s ) {
 			token = ( s && s.token ) || '';
 			rezim = ( s && s.rezim ) || 'formular';
 			if ( tise ) { return; }
