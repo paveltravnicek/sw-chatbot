@@ -98,6 +98,8 @@ class SWC_Licence {
 			'platnost_text' => '',
 			'balicek'       => '',
 			'vyuziti'       => array(),
+			'objednano'     => false,     // má licence objednávku (služba ve fakturaci)
+			'objednat_url'  => '',        // stránka s objednávkou (posílá Agent při check-inu)
 			'overeno'       => 0,         // poslední pokus o spojení
 			'uspech'        => 0,         // poslední úspěšná odpověď Agenta
 		);
@@ -214,6 +216,13 @@ class SWC_Licence {
 			$s['platnost_do']   = sanitize_text_field( (string) $odp['platnost_do'] );
 			$s['platnost_text'] = isset( $odp['platnost_do_text'] ) ? sanitize_text_field( (string) $odp['platnost_do_text'] ) : '';
 		}
+		if ( array_key_exists( 'objednano', $odp ) ) {
+			$s['objednano'] = ! empty( $odp['objednano'] );
+		}
+		if ( array_key_exists( 'objednat_url', $odp ) ) {
+			$u = esc_url_raw( (string) $odp['objednat_url'] );
+			$s['objednat_url'] = preg_match( '#^https?://#', $u ) ? $u : '';   // adresu nastavuje Agent (tam jen https)
+		}
 		if ( isset( $odp['balicek'] ) ) {
 			$s['balicek'] = sanitize_text_field( (string) $odp['balicek'] );
 		}
@@ -231,6 +240,15 @@ class SWC_Licence {
 			);
 		}
 		self::uloz( $s );
+	}
+
+	/** Odkaz na objednávku s doménou webu, nebo '' (licence už objednaná / Agent objednávky nepřijímá). */
+	public static function objednat_odkaz() {
+		$s = self::get();
+		if ( ! empty( $s['objednano'] ) || '' === $s['objednat_url'] || ! in_array( $s['licence'], array( 'zkusebni', 'vyprsela' ), true ) ) {
+			return '';
+		}
+		return add_query_arg( 'domena', rawurlencode( SWC_Agent::domena() ), $s['objednat_url'] );
 	}
 
 	/** Lidsky čitelné vysvětlení stavu pro administraci. */
@@ -255,7 +273,9 @@ class SWC_Licence {
 			return 'Agenta se teď nepodařilo zastihnout, platí poslední známý stav. Zkusím to znovu později.';
 		}
 		if ( 'zkusebni' === $s['licence'] ) {
-			return 'Běží zkušební období. Po zaplacení výzvy se chatbot přepne na objednaný balíček.';
+			return ! empty( $s['objednano'] )
+				? 'Běží zkušební období a objednávka je přijatá. Po zaplacení výzvy k platbě se chatbot přepne na objednaný balíček.'
+				: 'Běží zkušební období. Pokud chcete chatbota používat i potom, objednejte si některý z balíčků.';
 		}
 		return '';
 	}

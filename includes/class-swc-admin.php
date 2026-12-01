@@ -649,6 +649,9 @@ class SWC_Admin {
 			<?php $popis = SWC_Licence::popis(); if ( '' !== $popis ) : ?>
 				<p class="swc-licence-note"><?php echo esc_html( $popis ); ?></p>
 			<?php endif; ?>
+			<?php $objednat = SWC_Licence::objednat_odkaz(); if ( '' !== $objednat ) : ?>
+				<p class="swc-licence-objednat"><a class="button button-primary swc-btn" href="<?php echo esc_url( $objednat ); ?>" target="_blank" rel="noopener">Objednat chatbota</a></p>
+			<?php endif; ?>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="swc-licence-form">
 				<input type="hidden" name="action" value="swc_klic">
 				<?php wp_nonce_field( 'swc_klic', 'swc_nonce' ); ?>

@@ -244,6 +244,7 @@
 .swc-licence-label { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--swc-muted); }
 .swc-licence-value { font-size: 1.02rem; font-weight: 700; color: #1d2327; }
 .swc-licence-note { margin: 1.2rem 0 0; padding-top: 1.1rem; border-top: 1px solid var(--swc-line); color: #646970; }
+.swc-licence-objednat { margin: 0.9rem 0 0; }
 .swc-licence-form { margin-top: 1.2rem; padding-top: 1.1rem; border-top: 1px solid var(--swc-line); }
 .swc-licence-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
 .swc-wrap .swc-input--klic { max-width: 360px; font-family: Consolas, Monaco, monospace; letter-spacing: 0.03em; }
