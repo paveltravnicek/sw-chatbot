@@ -133,3 +133,10 @@
 	sel.addEventListener( 'change', ukaz );
 	ukaz();
 } )();
+
+/* IČ v objednávce: jen číslice (i při vložení „IČO: 270 82 440“). */
+( function () {
+	var ic = document.getElementById( 'swc-obj-ico' );
+	if ( ! ic ) { return; }
+	ic.addEventListener( 'input', function () { var v = ic.value.replace( /\D/g, '' ).slice( 0, 8 ); if ( v !== ic.value ) { ic.value = v; } } );
+} )();

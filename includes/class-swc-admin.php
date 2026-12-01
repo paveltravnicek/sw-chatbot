@@ -30,6 +30,7 @@ class SWC_Admin {
 		add_action( 'admin_post_swc_overit', array( $this, 'handle_overit' ) );
 		add_action( 'admin_post_swc_zkouska', array( $this, 'handle_zkouska' ) );
 		add_action( 'admin_post_swc_zmena', array( $this, 'handle_zmena' ) );
+		add_action( 'admin_post_swc_objednat', array( $this, 'handle_objednat' ) );
 		add_action( 'admin_post_swc_vyber', array( $this, 'handle_vyber' ) );
 		add_action( 'admin_post_swc_vzhled', array( $this, 'handle_vzhled' ) );
 		add_action( 'admin_post_swc_reindex', array( $this, 'handle_reindex' ) );
@@ -166,6 +167,36 @@ class SWC_Admin {
 		SWC_Licence::instance()->checkin();
 		$zprava = isset( $odp['message'] ) ? sanitize_text_field( (string) $odp['message'] ) : '';
 		self::zpet( 'vyuziti', '' !== $zprava ? $zprava : 'Změnu se nepodařilo provést.', ! empty( $odp['ok'] ) ? 'ok' : 'warn' );
+	}
+
+	/** Objednávka balíčku ke zkušební licenci přímo z pluginu (Agent: stejná cesta jako objednávka z webu). */
+	public function handle_objednat() {
+		self::opravneni( 'swc_objednat' );
+		$volba = isset( $_POST['volba'] ) ? sanitize_text_field( wp_unslash( $_POST['volba'] ) ) : '';
+		if ( ! preg_match( '/^(\d+):(mesic|rok)$/', $volba, $m ) ) {
+			self::zpet( 'vyuziti', 'Vyberte prosím balíček.', 'warn' );
+		}
+		$email = isset( $_POST['email'] ) ? sanitize_email( wp_unslash( $_POST['email'] ) ) : '';
+		$odp = SWC_Agent::post(
+			'zmena',
+			array(
+				'licence_key' => SWC_Licence::klic(),
+				'domain'      => SWC_Agent::domena(),
+				'akce'        => 'objednat',
+				'balicek_id'  => (int) $m[1],
+				'obdobi'      => $m[2],
+				'ico'         => isset( $_POST['ico'] ) ? preg_replace( '/\D/', '', (string) wp_unslash( $_POST['ico'] ) ) : '', // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+				'email'       => $email,
+				'souhlas'     => empty( $_POST['souhlas'] ) ? 0 : 1,
+			),
+			30
+		);
+		if ( null === $odp ) {
+			self::zpet( 'vyuziti', 'Spojení se serverem chatbota se nepodařilo. Zkuste to prosím za chvíli.', 'warn' );
+		}
+		SWC_Licence::instance()->checkin();
+		$zprava = isset( $odp['message'] ) ? sanitize_text_field( (string) $odp['message'] ) : '';
+		self::zpet( 'vyuziti', '' !== $zprava ? $zprava : 'Objednávku se nepodařilo odeslat.', ! empty( $odp['ok'] ) ? 'ok' : 'warn' );
 	}
 
 	public function handle_vzhled() {
@@ -631,7 +662,8 @@ class SWC_Admin {
 	}
 
 	/** Karta „Změnit balíček“ – nabídku a náhled každé volby (cena, doplatek, od kdy) posílá Agent. */
-	private function karta_zmena() {
+	/** Nabídka balíčků od Agenta pro kartu změny / objednávky (null = nic k zobrazení). */
+	private static function nabidka_zmen() {
 		$n = SWC_Agent::post(
 			'zmena',
 			array(
@@ -641,13 +673,20 @@ class SWC_Admin {
 			),
 			8
 		);
-		$volby = ( is_array( $n ) && ! empty( $n['ok'] ) && ! empty( $n['volby'] ) && is_array( $n['volby'] ) ) ? $n['volby'] : array();
+		return ( is_array( $n ) && ! empty( $n['ok'] ) ) ? $n : null;
+	}
+
+	private function karta_zmena( $objednano, $n ) {
+		$volby = ( is_array( $n ) && ! empty( $n['volby'] ) && is_array( $n['volby'] ) ) ? $n['volby'] : array();
+		if ( ! $objednano && ! $volby ) {
+			return;   // objednávky teď Agent nepřijímá (nebo nedostupný) – zůstane tlačítko „Objednat chatbota“ na web
+		}
 		?>
 		<div class="swc-card" id="swc-zmena">
 			<div class="swc-card-head">
 				<div class="swc-card-head-text">
-					<h2>Změnit balíček</h2>
-					<p class="swc-card-sub">Větší balíček platí hned a doplatíte jen rozdíl za zbytek období. Menší balíček a přechod mezi měsíční a roční platbou platí od dalšího období.</p>
+					<h2><?php echo $objednano ? 'Změnit balíček' : 'Objednat balíček'; ?></h2>
+					<p class="swc-card-sub"><?php echo $objednano ? 'Větší balíček platí hned a doplatíte jen rozdíl za zbytek období. Menší balíček a přechod mezi měsíční a roční platbou platí od dalšího období.' : 'Chatbot poběží dál ve zkušebním období. Po zaplacení výzvy k platbě se přepne na objednaný balíček. Objednávka je pro firmy a podnikatele s IČ.'; ?></p>
 				</div>
 			</div>
 			<?php if ( ! $volby ) : ?>
@@ -657,8 +696,8 @@ class SWC_Admin {
 					<?php if ( ! empty( $n[ $k ] ) ) : ?><p class="swc-licence-note"><?php echo esc_html( (string) $n[ $k ] ); ?></p><?php endif; ?>
 				<?php endforeach; ?>
 				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="swc-licence-form">
-					<input type="hidden" name="action" value="swc_zmena">
-					<?php wp_nonce_field( 'swc_zmena', 'swc_nonce' ); ?>
+					<input type="hidden" name="action" value="<?php echo $objednano ? 'swc_zmena' : 'swc_objednat'; ?>">
+					<?php wp_nonce_field( $objednano ? 'swc_zmena' : 'swc_objednat', 'swc_nonce' ); ?>
 					<label class="swc-label" for="swc-zmena-volba">Balíček</label>
 					<div class="swc-licence-actions">
 						<select id="swc-zmena-volba" name="volba" class="swc-input">
@@ -666,9 +705,19 @@ class SWC_Admin {
 								<option value="<?php echo esc_attr( (int) $v['balicek_id'] . ':' . ( 'rok' === $v['obdobi'] ? 'rok' : 'mesic' ) ); ?>" data-text="<?php echo esc_attr( (string) $v['text'] ); ?>" data-lze="<?php echo ! empty( $v['lze'] ) ? '1' : '0'; ?>" <?php selected( ! empty( $v['aktualni'] ) ); ?>><?php echo esc_html( (string) $v['popisek'] . ( ! empty( $v['aktualni'] ) ? ' (současný)' : '' ) ); ?></option>
 							<?php endforeach; ?>
 						</select>
-						<button type="submit" class="button button-primary swc-btn" id="swc-zmena-btn">Změnit balíček</button>
+						<?php if ( $objednano ) : ?><button type="submit" class="button button-primary swc-btn" id="swc-zmena-btn">Změnit balíček</button><?php endif; ?>
 					</div>
 					<p class="description" id="swc-zmena-text" aria-live="polite"></p>
+					<?php if ( ! $objednano ) : ?>
+						<label class="swc-label" for="swc-obj-ico">Vaše IČ</label>
+						<input type="text" id="swc-obj-ico" name="ico" class="swc-input" inputmode="numeric" pattern="[0-9]*" maxlength="8" required autocomplete="off">
+						<p class="description">Fakturační údaje doplníme z ARES.</p>
+						<label class="swc-label" for="swc-obj-email">Vaše e-mailová adresa</label>
+						<input type="email" id="swc-obj-email" name="email" class="swc-input" value="<?php echo esc_attr( SWC_Nastaveni::get()['email'] ); ?>" required autocomplete="email">
+						<p class="description">Pokud jste už naším klientem, výzva k platbě přijde na vaši fakturační e-mailovou adresu.</p>
+						<label class="swc-checkbox"><input type="checkbox" name="souhlas" value="1" required><span>Souhlasím s <a href="<?php echo esc_url( ! empty( $n['op_url'] ) ? (string) $n['op_url'] : 'https://smart-websites.cz/obchodni-podminky/' ); ?>" target="_blank" rel="noopener">obchodními podmínkami</a>.</span></label>
+						<div class="swc-actions"><button type="submit" class="button button-primary swc-btn" id="swc-zmena-btn">Objednat balíček</button></div>
+					<?php endif; ?>
 				</form>
 			<?php endif; ?>
 		</div>
@@ -681,6 +730,7 @@ class SWC_Admin {
 		$pct = ( ! empty( $v['limit'] ) ) ? min( 100, (int) round( $v['pouzito'] / $v['limit'] * 100 ) ) : 0;
 		list( $pill, $pill_mod ) = SWC_Licence::pill();
 		$zk = SWC_Nastaveni_Zkousky::get();
+		$zmeny = '' !== $s['klic'] ? self::nabidka_zmen() : null;
 		?>
 		<?php if ( '' === $s['klic'] ) : ?>
 		<div class="swc-card swc-card--zkouska">
@@ -721,7 +771,7 @@ class SWC_Admin {
 			<?php $popis = SWC_Licence::popis(); if ( '' !== $popis ) : ?>
 				<p class="swc-licence-note"><?php echo esc_html( $popis ); ?></p>
 			<?php endif; ?>
-			<?php $objednat = SWC_Licence::objednat_odkaz(); if ( '' !== $objednat ) : ?>
+			<?php $objednat = ( $zmeny && ! empty( $zmeny['volby'] ) ) ? '' : SWC_Licence::objednat_odkaz(); if ( '' !== $objednat ) : ?>
 				<p class="swc-licence-objednat"><a class="button button-primary swc-btn" href="<?php echo esc_url( $objednat ); ?>" target="_blank" rel="noopener">Objednat chatbota</a></p>
 			<?php endif; ?>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="swc-licence-form">
@@ -742,7 +792,7 @@ class SWC_Admin {
 			<?php endif; ?>
 		</div>
 
-		<?php if ( '' !== $s['klic'] && ! empty( $s['objednano'] ) ) { $this->karta_zmena(); } ?>
+		<?php if ( '' !== $s['klic'] ) { $this->karta_zmena( ! empty( $s['objednano'] ), $zmeny ); } ?>
 
 		<div class="swc-card">
 			<div class="swc-card-head">

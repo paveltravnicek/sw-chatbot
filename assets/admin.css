@@ -384,3 +384,8 @@
 	.swc-konv-prvni { flex-basis: 100%; order: 3; white-space: normal; }
 	#swc-test .swc-licence-actions { flex-wrap: wrap; }
 }
+
+/* Objednávka balíčku ke zkoušce */
+.swc-checkbox{display:flex;gap:8px;align-items:flex-start;margin:14px 0 4px}
+.swc-checkbox input{margin-top:3px}
+#swc-zmena .swc-label{display:block;margin-top:14px}
