@@ -120,17 +120,35 @@
 	} );
 } )();
 
-/* Změna balíčku: pod výběrem ukáže náhled od Agenta (cena, doplatek, od kdy změna platí). */
+/* Změna / objednávka balíčku: dlaždice po obdobích, přepínač měsíčně / ročně a náhled od Agenta. */
 ( function () {
-	var sel = document.getElementById( 'swc-zmena-volba' );
-	if ( ! sel ) { return; }
+	var karta = document.getElementById( 'swc-zmena' );
+	if ( ! karta ) { return; }
 	var text = document.getElementById( 'swc-zmena-text' ), btn = document.getElementById( 'swc-zmena-btn' );
+	var radia = karta.querySelectorAll( '.swc-tile-radio' );
+	function vybrane() { for ( var i = 0; i < radia.length; i++ ) { if ( radia[ i ].checked && ! radia[ i ].disabled ) { return radia[ i ]; } } return null; }
 	function ukaz() {
-		var o = sel.options[ sel.selectedIndex ];
-		text.textContent = o ? ( o.getAttribute( 'data-text' ) || '' ) : '';
-		btn.disabled = ! o || o.getAttribute( 'data-lze' ) !== '1';
+		var r = vybrane();
+		text.textContent = r ? ( r.getAttribute( 'data-text' ) || '' ) : '';
+		text.hidden = ! text.textContent;
+		if ( btn ) { btn.disabled = ! r; }
+		for ( var i = 0; i < radia.length; i++ ) { radia[ i ].closest( '.swc-tile' ).classList.toggle( 'is-selected', radia[ i ].checked && ! radia[ i ].disabled ); }
 	}
-	sel.addEventListener( 'change', ukaz );
+	for ( var i = 0; i < radia.length; i++ ) { radia[ i ].addEventListener( 'change', ukaz ); }
+	var tl = karta.querySelectorAll( '.swc-obd-btn' );
+	for ( var k = 0; k < tl.length; k++ ) {
+		tl[ k ].addEventListener( 'click', function () {
+			var obd = this.getAttribute( 'data-obd' ), r = vybrane(), bal = r ? r.getAttribute( 'data-balicek' ) : '';
+			for ( var j = 0; j < tl.length; j++ ) { tl[ j ].setAttribute( 'aria-pressed', tl[ j ] === this ? 'true' : 'false' ); }
+			var mrizky = karta.querySelectorAll( '.swc-tiles' );
+			for ( var m = 0; m < mrizky.length; m++ ) { mrizky[ m ].hidden = mrizky[ m ].getAttribute( 'data-obd' ) !== obd; }
+			// Stejný balíček v druhém období zůstane vybraný (když to jde), jinak nic.
+			if ( r ) { r.checked = false; }
+			var cil = bal ? karta.querySelector( '.swc-tiles[data-obd="' + obd + '"] .swc-tile-radio[data-balicek="' + bal + '"]' ) : null;
+			if ( cil && ! cil.disabled ) { cil.checked = true; }
+			ukaz();
+		} );
+	}
 	ukaz();
 } )();
 

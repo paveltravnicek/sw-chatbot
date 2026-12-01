@@ -681,12 +681,25 @@ class SWC_Admin {
 		if ( ! $objednano && ! $volby ) {
 			return;   // objednávky teď Agent nepřijímá (nebo nedostupný) – zůstane tlačítko „Objednat chatbota“ na web
 		}
+		// Dlaždice po obdobích; výchozí období = současné (u objednávky měsíční).
+		$po = array( 'mesic' => array(), 'rok' => array() );
+		$obd = 'mesic';
+		foreach ( $volby as $v ) {
+			$o = 'rok' === $v['obdobi'] ? 'rok' : 'mesic';
+			$po[ $o ][] = $v;
+			if ( ! empty( $v['aktualni'] ) ) {
+				$obd = $o;
+			}
+		}
+		if ( ! $po[ $obd ] ) {
+			$obd = $po['mesic'] ? 'mesic' : 'rok';
+		}
 		?>
 		<div class="swc-card" id="swc-zmena">
 			<div class="swc-card-head">
 				<div class="swc-card-head-text">
 					<h2><?php echo $objednano ? 'Změnit balíček' : 'Objednat balíček'; ?></h2>
-					<p class="swc-card-sub"><?php echo $objednano ? 'Větší balíček platí hned a doplatíte jen rozdíl za zbytek období. Menší balíček a přechod mezi měsíční a roční platbou platí od dalšího období.' : 'Chatbot poběží dál ve zkušebním období. Po zaplacení výzvy k platbě se přepne na objednaný balíček. Objednávka je pro firmy a podnikatele s IČ.'; ?></p>
+					<p class="swc-card-sub"><?php echo $objednano ? 'Větší balíček platí hned a doplatíte jen rozdíl za zbytek období. Menší balíček a přechod mezi měsíční a roční platbou platí od dalšího období.' : 'Chatbot poběží dál ve zkušebním období. Po zaplacení výzvy k platbě se licence změní na objednaný balíček.'; ?></p>
 				</div>
 			</div>
 			<?php if ( ! $volby ) : ?>
@@ -695,28 +708,54 @@ class SWC_Admin {
 				<?php foreach ( array( 'doplatek', 'ceka' ) as $k ) : ?>
 					<?php if ( ! empty( $n[ $k ] ) ) : ?><p class="swc-licence-note"><?php echo esc_html( (string) $n[ $k ] ); ?></p><?php endif; ?>
 				<?php endforeach; ?>
-				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="swc-licence-form">
+				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="swc-zmena-form">
 					<input type="hidden" name="action" value="<?php echo $objednano ? 'swc_zmena' : 'swc_objednat'; ?>">
 					<?php wp_nonce_field( $objednano ? 'swc_zmena' : 'swc_objednat', 'swc_nonce' ); ?>
-					<label class="swc-label" for="swc-zmena-volba">Balíček</label>
-					<div class="swc-licence-actions">
-						<select id="swc-zmena-volba" name="volba" class="swc-input">
-							<?php foreach ( $volby as $v ) : ?>
-								<option value="<?php echo esc_attr( (int) $v['balicek_id'] . ':' . ( 'rok' === $v['obdobi'] ? 'rok' : 'mesic' ) ); ?>" data-text="<?php echo esc_attr( (string) $v['text'] ); ?>" data-lze="<?php echo ! empty( $v['lze'] ) ? '1' : '0'; ?>" <?php selected( ! empty( $v['aktualni'] ) ); ?>><?php echo esc_html( (string) $v['popisek'] . ( ! empty( $v['aktualni'] ) ? ' (současný)' : '' ) ); ?></option>
+					<?php if ( $po['mesic'] && $po['rok'] ) : ?>
+						<div class="swc-obd" role="group" aria-label="Platba">
+							<button type="button" class="swc-obd-btn" data-obd="mesic" aria-pressed="<?php echo 'mesic' === $obd ? 'true' : 'false'; ?>">Měsíčně</button>
+							<button type="button" class="swc-obd-btn" data-obd="rok" aria-pressed="<?php echo 'rok' === $obd ? 'true' : 'false'; ?>">Ročně</button>
+						</div>
+					<?php endif; ?>
+					<?php foreach ( $po as $o => $seznam ) : ?>
+						<?php if ( ! $seznam ) { continue; } ?>
+						<div class="swc-tiles" data-obd="<?php echo esc_attr( $o ); ?>"<?php echo $o !== $obd ? ' hidden' : ''; ?>>
+							<?php foreach ( $seznam as $v ) : ?>
+								<?php
+								$akt = ! empty( $v['aktualni'] );
+								$lze = ! empty( $v['lze'] );
+								$id  = 'swc-t-' . (int) $v['balicek_id'] . '-' . $o;
+								?>
+								<label class="swc-tile<?php echo $akt ? ' is-current' : ''; ?><?php echo ! $lze ? ' is-disabled' : ''; ?>" for="<?php echo esc_attr( $id ); ?>">
+									<input type="radio" class="swc-tile-radio" id="<?php echo esc_attr( $id ); ?>" name="volba" value="<?php echo esc_attr( (int) $v['balicek_id'] . ':' . $o ); ?>" data-balicek="<?php echo (int) $v['balicek_id']; ?>" data-text="<?php echo esc_attr( (string) $v['text'] ); ?>" <?php disabled( ! $lze ); ?> <?php checked( $akt ); ?>>
+									<?php if ( $akt ) : ?>
+										<span class="swc-tile-badge">Současný</span>
+									<?php elseif ( ! empty( $v['stitek'] ) ) : ?>
+										<span class="swc-tile-badge swc-tile-badge--hl"><?php echo esc_html( (string) $v['stitek'] ); ?></span>
+									<?php endif; ?>
+									<span class="swc-tile-name"><?php echo esc_html( (string) $v['nazev'] ); ?></span>
+									<?php if ( ! empty( $v['popis'] ) ) : ?><span class="swc-tile-desc"><?php echo esc_html( (string) $v['popis'] ); ?></span><?php endif; ?>
+									<span class="swc-tile-price"><?php echo esc_html( isset( $v['cena_text'] ) ? (string) $v['cena_text'] : number_format_i18n( (float) $v['cena'] ) . ' Kč' ); ?></span>
+									<span class="swc-tile-unit">bez DPH / <?php echo 'rok' === $o ? 'rok' : 'měsíc'; ?></span>
+									<span class="swc-tile-msgs"><?php echo esc_html( number_format_i18n( (int) $v['zprav'] ) ); ?> zpráv měsíčně</span>
+								</label>
 							<?php endforeach; ?>
-						</select>
-						<?php if ( $objednano ) : ?><button type="submit" class="button button-primary swc-btn" id="swc-zmena-btn">Změnit balíček</button><?php endif; ?>
-					</div>
-					<p class="description" id="swc-zmena-text" aria-live="polite"></p>
-					<?php if ( ! $objednano ) : ?>
-						<label class="swc-label" for="swc-obj-ico">Vaše IČ</label>
-						<input type="text" id="swc-obj-ico" name="ico" class="swc-input" inputmode="numeric" pattern="[0-9]*" maxlength="8" required autocomplete="off">
-						<p class="description">Fakturační údaje doplníme z ARES.</p>
-						<label class="swc-label" for="swc-obj-email">Vaše e-mailová adresa</label>
-						<input type="email" id="swc-obj-email" name="email" class="swc-input" value="<?php echo esc_attr( SWC_Nastaveni::get()['email'] ); ?>" required autocomplete="email">
-						<p class="description">Pokud jste už naším klientem, výzva k platbě přijde na vaši fakturační e-mailovou adresu.</p>
-						<label class="swc-checkbox"><input type="checkbox" name="souhlas" value="1" required><span>Souhlasím s <a href="<?php echo esc_url( ! empty( $n['op_url'] ) ? (string) $n['op_url'] : 'https://smart-websites.cz/obchodni-podminky/' ); ?>" target="_blank" rel="noopener">obchodními podmínkami</a>.</span></label>
-						<div class="swc-actions"><button type="submit" class="button button-primary swc-btn" id="swc-zmena-btn">Objednat balíček</button></div>
+						</div>
+					<?php endforeach; ?>
+					<p class="swc-zmena-text" id="swc-zmena-text" aria-live="polite"></p>
+					<?php if ( $objednano ) : ?>
+						<div class="swc-actions swc-actions--odsazene"><button type="submit" class="button button-primary swc-btn" id="swc-zmena-btn">Změnit balíček</button></div>
+					<?php else : ?>
+						<div class="swc-zmena-pole">
+							<label class="swc-label" for="swc-obj-ico">Vaše IČ</label>
+							<input type="text" id="swc-obj-ico" name="ico" class="swc-input" inputmode="numeric" pattern="[0-9]*" maxlength="8" required autocomplete="off">
+							<p class="description">Fakturační údaje doplníme z ARES.</p>
+							<label class="swc-label" for="swc-obj-email">Vaše e-mailová adresa</label>
+							<input type="email" id="swc-obj-email" name="email" class="swc-input" value="<?php echo esc_attr( SWC_Nastaveni::get()['email'] ); ?>" required autocomplete="email">
+							<p class="description">Pokud jste už naším klientem, výzva k platbě přijde na vaši fakturační e-mailovou adresu.</p>
+							<label class="swc-checkbox"><input type="checkbox" name="souhlas" value="1" required><span>Souhlasím s <a href="<?php echo esc_url( ! empty( $n['op_url'] ) ? (string) $n['op_url'] : 'https://smart-websites.cz/obchodni-podminky/' ); ?>" target="_blank" rel="noopener">obchodními podmínkami</a>.</span></label>
+						</div>
+						<div class="swc-actions swc-actions--odsazene"><button type="submit" class="button button-primary swc-btn" id="swc-zmena-btn">Objednat balíček</button></div>
 					<?php endif; ?>
 				</form>
 			<?php endif; ?>

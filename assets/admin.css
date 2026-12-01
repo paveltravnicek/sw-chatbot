@@ -389,3 +389,30 @@
 .swc-checkbox{display:flex;gap:8px;align-items:flex-start;margin:14px 0 4px}
 .swc-checkbox input{margin-top:3px}
 #swc-zmena .swc-label{display:block;margin-top:14px}
+
+/* ---------- Změna / objednávka balíčku: dlaždice ---------- */
+.swc-obd { display: inline-flex; gap: 4px; padding: 4px; margin: 4px 0 18px; border: 1px solid var(--swc-line); border-radius: 999px; background: #f6f7f9; }
+.swc-wrap .swc-obd-btn { appearance: none; border: 0; margin: 0; padding: 7px 18px; border-radius: 999px; background: transparent; color: #1d2327; font: inherit; font-weight: 600; cursor: pointer; }
+.swc-wrap .swc-obd-btn[aria-pressed="true"] { background: var(--swc-blue); color: #fff; }
+.swc-wrap .swc-obd-btn:focus-visible { outline: 2px solid var(--swc-blue-2); outline-offset: 2px; }
+.swc-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; }
+.swc-tiles[hidden] { display: none; }
+.swc-tile { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 20px 18px 18px; border: 1px solid var(--swc-line); border-radius: 14px; background: #fff; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+.swc-tile:hover { border-color: var(--swc-blue-2); }
+.swc-tile.is-selected { border-color: var(--swc-blue); box-shadow: 0 0 0 2px var(--swc-blue); }
+.swc-tile.is-current { background: #f6f9fd; }
+.swc-tile.is-disabled { cursor: default; }
+.swc-tile.is-disabled:hover { border-color: var(--swc-line); }
+.swc-tile-radio { position: absolute; opacity: 0; pointer-events: none; }
+.swc-tile:focus-within { outline: 2px solid var(--swc-blue-2); outline-offset: 2px; }
+.swc-tile-badge { position: absolute; top: -10px; left: 16px; padding: 2px 10px; border-radius: 999px; background: #e6f6ee; color: #1d7a52; font-size: 0.74rem; font-weight: 700; }
+.swc-tile-badge--hl { background: var(--swc-blue); color: #fff; }
+.swc-tile-name { font-size: 1.15rem; font-weight: 700; color: #1d2327; }
+.swc-tile-desc { color: var(--swc-muted); font-size: 0.85rem; line-height: 1.4; margin-bottom: 4px; }
+.swc-tile-price { margin-top: 8px; font-size: 1.6rem; font-weight: 800; line-height: 1.1; color: #1d2327; }
+.swc-tile-unit { color: var(--swc-muted); font-size: 0.82rem; }
+.swc-tile-msgs { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--swc-line); font-size: 0.88rem; }
+.swc-zmena-text { margin: 14px 0 0; }
+.swc-zmena-text[hidden] { display: none; }
+.swc-zmena-pole { max-width: 460px; margin-top: 6px; }
+.swc-actions--odsazene { margin-top: 22px; }
