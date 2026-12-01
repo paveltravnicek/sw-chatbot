@@ -314,6 +314,42 @@ class SWC_Znalosti {
 		return (array) apply_filters( 'swc_typy_obsahu', array( 'page' => 'Stránka', 'post' => 'Příspěvek' ) );
 	}
 
+	/**
+	 * Obsah k výběru seřazený jako ve WordPressu: nejdřív stránky podle stromu (nadřazená,
+	 * pod ní podřazené; v rámci úrovně podle „Řazení“ a názvu), pak příspěvky od nejnovějších,
+	 * pak další typy. Vrací [[WP_Post, hloubka], …].
+	 */
+	public static function seznam_obsahu() {
+		$out = array();
+		foreach ( array_keys( self::typy_obsahu() ) as $typ ) {
+			if ( is_post_type_hierarchical( $typ ) ) {
+				$vse = get_posts( array( 'post_type' => $typ, 'post_status' => 'publish', 'numberposts' => 1000, 'orderby' => array( 'menu_order' => 'ASC', 'title' => 'ASC' ), 'has_password' => false ) );
+				$deti = array();
+				$ids = wp_list_pluck( $vse, 'ID' );
+				foreach ( $vse as $p ) {
+					// Rodič, který není publikovaný (koncept, soukromá), nesmí schovat své děti – ty jdou do kořene.
+					$rodic = in_array( (int) $p->post_parent, $ids, true ) ? (int) $p->post_parent : 0;
+					$deti[ $rodic ][] = $p;
+				}
+				$projdi = function ( $rodic, $hloubka ) use ( &$projdi, &$deti, &$out ) {
+					if ( empty( $deti[ $rodic ] ) || $hloubka > 20 ) {
+						return;
+					}
+					foreach ( $deti[ $rodic ] as $p ) {
+						$out[] = array( $p, $hloubka );
+						$projdi( (int) $p->ID, $hloubka + 1 );
+					}
+				};
+				$projdi( 0, 0 );
+			} else {
+				foreach ( get_posts( array( 'post_type' => $typ, 'post_status' => 'publish', 'numberposts' => 500, 'orderby' => 'date', 'order' => 'DESC', 'has_password' => false ) ) as $p ) {
+					$out[] = array( $p, 0 );
+				}
+			}
+		}
+		return $out;
+	}
+
 	public static function vybrane() {
 		$v = get_option( self::OPT_VYBER, array() );
 		return array_values( array_unique( array_map( 'intval', is_array( $v ) ? $v : array() ) ) );

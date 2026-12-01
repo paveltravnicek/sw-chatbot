@@ -255,6 +255,25 @@
 .swc-bar.is-warn > span { background: #d9a300; }
 .swc-bar.is-full > span { background: #b32d2e; }
 
+/* ---------- Vzhled ---------- */
+
+.swc-field--siroke { grid-column: 1 / -1; }
+.swc-wrap .swc-barva { width: 64px; height: 42px; padding: 2px; border: 1px solid #d7d8db; border-radius: 10px; background: #fff; cursor: pointer; }
+.swc-nahled {
+	flex: 0 0 auto;
+	width: var(--swc-nv, 48px);
+	height: var(--swc-nv, 48px);
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	background: var(--swc-n, #03478A);
+	color: var(--swc-nt, #fff);
+	border-radius: 50%;
+	box-shadow: 0 6px 18px rgba(16, 24, 40, 0.22);
+}
+.swc-nahled--hranaty { border-radius: 12px; }
+.swc-nahled svg { width: 50%; height: 50%; }
+
 /* ---------- Znalosti ---------- */
 
 .swc-vyber-filtr { display: flex; gap: 0.6rem; flex-wrap: wrap; margin-bottom: 0.8rem; }

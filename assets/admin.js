@@ -35,3 +35,18 @@
 	hledat.addEventListener( 'input', filtruj );
 	if ( typ ) { typ.addEventListener( 'change', filtruj ); }
 } )();
+
+/* Vzhled: živý náhled ikony. */
+( function () {
+	'use strict';
+	var n = document.getElementById( 'swc-nahled' );
+	if ( ! n ) { return; }
+	document.querySelectorAll( '[data-swc-nahled]' ).forEach( function ( el ) {
+		el.addEventListener( 'input', function () {
+			var co = el.getAttribute( 'data-swc-nahled' );
+			if ( 'barva' === co ) { n.style.setProperty( '--swc-n', el.value ); }
+			if ( 'velikost' === co && el.checked ) { n.style.setProperty( '--swc-nv', el.value + 'px' ); }
+			if ( 'tvar' === co && el.checked ) { n.classList.toggle( 'swc-nahled--hranaty', 'hranaty' === el.value ); }
+		} );
+	} );
+} )();

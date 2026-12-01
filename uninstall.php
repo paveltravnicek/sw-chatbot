@@ -19,7 +19,7 @@ foreach ( array( 'swc_licence_checkin', 'swc_reindex' ) as $swc_hook ) {
 
 $swc_nastaveni = get_option( 'swc_nastaveni', array() );
 if ( is_array( $swc_nastaveni ) && ! empty( $swc_nastaveni['smazat_data'] ) ) {
-	foreach ( array( 'swc_nastaveni', 'swc_licence', 'swc_db_verze', 'swc_vybrane', 'swc_index' ) as $swc_opt ) {
+	foreach ( array( 'swc_nastaveni', 'swc_licence', 'swc_db_verze', 'swc_vybrane', 'swc_index', 'swc_vzhled' ) as $swc_opt ) {
 		delete_option( $swc_opt );
 	}
 	global $wpdb;
