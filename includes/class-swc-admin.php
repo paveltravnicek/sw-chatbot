@@ -695,6 +695,18 @@ class SWC_Admin {
 		if ( ! $po[ $obd ] ) {
 			$obd = $po['mesic'] ? 'mesic' : 'rok';
 		}
+		// Úspora roční platby jako na webu („až −17 %“): nejvyšší napříč balíčky.
+		$mesicne = array();
+		foreach ( $po['mesic'] as $v ) {
+			$mesicne[ (int) $v['balicek_id'] ] = (float) $v['cena'];
+		}
+		$uspora = 0;
+		foreach ( $po['rok'] as $v ) {
+			$m = isset( $mesicne[ (int) $v['balicek_id'] ] ) ? $mesicne[ (int) $v['balicek_id'] ] : 0;
+			if ( $m > 0 ) {
+				$uspora = max( $uspora, (int) round( ( 1 - (float) $v['cena'] / ( $m * 12 ) ) * 100 ) );
+			}
+		}
 		?>
 		<div class="swc-card" id="swc-zmena">
 			<div class="swc-card-head">
@@ -715,7 +727,7 @@ class SWC_Admin {
 					<?php if ( $po['mesic'] && $po['rok'] ) : ?>
 						<div class="swc-obd" role="group" aria-label="Platba">
 							<button type="button" class="swc-obd-btn" data-obd="mesic" aria-pressed="<?php echo 'mesic' === $obd ? 'true' : 'false'; ?>">Měsíčně</button>
-							<button type="button" class="swc-obd-btn" data-obd="rok" aria-pressed="<?php echo 'rok' === $obd ? 'true' : 'false'; ?>">Ročně</button>
+							<button type="button" class="swc-obd-btn" data-obd="rok" aria-pressed="<?php echo 'rok' === $obd ? 'true' : 'false'; ?>">Ročně<?php if ( $uspora > 0 ) : ?> <span class="swc-uspora">až −<?php echo (int) $uspora; ?>&nbsp;%</span><?php endif; ?></button>
 						</div>
 					<?php endif; ?>
 					<?php foreach ( $po as $o => $seznam ) : ?>

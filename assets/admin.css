@@ -418,3 +418,5 @@
 .swc-zmena-text[hidden] { display: none; }
 .swc-zmena-pole { max-width: 460px; margin-top: 6px; }
 .swc-actions--odsazene { margin-top: 22px; }
+.swc-uspora { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: #e6f6ee; color: #1d7a52; font-size: 0.78em; font-weight: 800; }
+.swc-wrap .swc-obd-btn[aria-pressed="true"] .swc-uspora { background: rgba(255, 255, 255, 0.25); color: #fff; }
