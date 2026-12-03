@@ -100,6 +100,7 @@ class SWC_Licence {
 			'vyuziti'       => array(),
 			'objednano'     => false,     // má licence objednávku (služba ve fakturaci)
 			'objednat_url'  => '',        // stránka s objednávkou (posílá Agent při check-inu)
+			'nouze'         => false,     // platba kartou neprošla: dočasný zkušební režim do zaplacení výzvy
 			'overeno'       => 0,         // poslední pokus o spojení
 			'uspech'        => 0,         // poslední úspěšná odpověď Agenta
 		);
@@ -138,6 +139,22 @@ class SWC_Licence {
 		}
 		$do = $s['platnost_do'] ? strtotime( $s['platnost_do'] ) : 0;
 		return $do > time();
+	}
+
+	/**
+	 * Uložený stav říká „licence neplatí“, ale klíč zadaný je: zeptá se Agenta hned, ne až při
+	 * dalším check-inu (ten je jen dvakrát denně). Bez toho by po zaplacení těsně před koncem
+	 * nebo po konci období widget až 12 hodin nabízel jen formulář, i když je zaplaceno.
+	 * Nejvýš jednou za 10 minut, ať výpadek Agenta nebo doběhlá licence nezdržuje každého návštěvníka.
+	 */
+	public static function obnov_kdyz_neplatna() {
+		$s = self::get();
+		if ( '' === $s['klic'] || self::je_platna() || (int) $s['overeno'] > time() - 10 * MINUTE_IN_SECONDS ) {
+			return;
+		}
+		$s['overeno'] = time();   // zapsat hned: souběžné požadavky už se ptát nebudou
+		self::uloz( $s );
+		self::instance()->checkin();
 	}
 
 	/** Pill v hero: [text, modifikátor]. */
@@ -219,6 +236,9 @@ class SWC_Licence {
 		if ( array_key_exists( 'objednano', $odp ) ) {
 			$s['objednano'] = ! empty( $odp['objednano'] );
 		}
+		if ( array_key_exists( 'nouze', $odp ) ) {
+			$s['nouze'] = ! empty( $odp['nouze'] );
+		}
 		if ( array_key_exists( 'objednat_url', $odp ) ) {
 			$u = esc_url_raw( (string) $odp['objednat_url'] );
 			$s['objednat_url'] = preg_match( '#^https?://#', $u ) ? $u : '';   // adresu nastavuje Agent (tam jen https)
@@ -271,6 +291,9 @@ class SWC_Licence {
 		}
 		if ( 'nedostupne' === $s['stav'] ) {
 			return 'Agenta se teď nepodařilo zastihnout, platí poslední známý stav. Zkusím to znovu později.';
+		}
+		if ( ! empty( $s['nouze'] ) ) {
+			return 'Poslední platba kartou neprošla. Chatbot proto dočasně běží ve zkušebním režimu' . ( $s['platnost_text'] ? ' (do ' . $s['platnost_text'] . ')' : '' ) . '. Po zaplacení výzvy k platbě, kterou jsme vám poslali e-mailem, se zprávy vašeho balíčku obnoví.';
 		}
 		if ( 'zkusebni' === $s['licence'] ) {
 			return ! empty( $s['objednano'] )

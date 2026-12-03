@@ -543,7 +543,11 @@ class SWC_Znalosti {
 
 	public static function smaz_polozku( $id ) {
 		global $wpdb;
-		$wpdb->query( $wpdb->prepare( 'DELETE FROM ' . self::tabulka() . " WHERE id=%d AND typ IN ('vlastni','oprava')", (int) $id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		$n = $wpdb->query( $wpdb->prepare( 'DELETE FROM ' . self::tabulka() . " WHERE id=%d AND typ IN ('vlastni','oprava')", (int) $id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		// Smazaná oprava: konverzace, ze které vznikla, už není „Opraveno“ (odkaz by vedl do prázdna a nešla by opravit znovu).
+		if ( $n && class_exists( 'SWC_Konverzace' ) ) {
+			SWC_Konverzace::zrus_opravu( (int) $id );
+		}
 	}
 
 	/* ---------- Souhrny ---------- */
@@ -579,7 +583,7 @@ class SWC_Znalosti {
 	 * Opravy jdou vždy a první. Když se celá báze vejde do rozpočtu, pošle se celá;
 	 * jinak nejlepší kousky z fulltextu, dokud se vejdou.
 	 */
-	public static function vyber( $dotaz, $rozpocet = self::VSTUP_ZNAKU ) {
+	public static function vyber( $dotaz, $rozpocet = self::VSTUP_ZNAKU, $kontext = '' ) {
 		global $wpdb;
 		$t = self::tabulka();
 		$out = array();
@@ -595,9 +599,32 @@ class SWC_Znalosti {
 			$out[] = array( 'nazev' => $nazev, 'url' => (string) $r['url'], 'text' => $text );
 			return true;
 		};
-		// Opravy vždy – nejdřív ty, které se k dotazu hodí, ale klidně všechny, když se vejdou.
-		$opravy = $wpdb->get_results( "SELECT typ, nazev, url, text FROM {$t} WHERE aktivni=1 AND typ='oprava' ORDER BY id DESC", ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		foreach ( (array) $opravy as $r ) {
+		// Hledá se podle dotazu a (u doplňujících dotazů) i podle předchozího dotazu návštěvníka.
+		$ft = self::dotaz_fulltext( trim( $dotaz . ' ' . $kontext ) );
+		// Opravy mají přednost, ale smějí zabrat nejvýš polovinu rozpočtu – jinak by pár desítek oprav
+		// vytlačilo obsah webu úplně. Když se nevejdou všechny, jdou první ty, které se k dotazu hodí.
+		$opravy = (array) $wpdb->get_results( "SELECT id, typ, nazev, url, text FROM {$t} WHERE aktivni=1 AND typ='oprava' ORDER BY id DESC", ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$strop = (int) floor( $rozpocet / 2 );
+		$delka_oprav = 0;
+		foreach ( $opravy as $r ) {
+			$delka_oprav += mb_strlen( $r['text'] ) + mb_strlen( $r['nazev'] ) + 110;
+		}
+		if ( $delka_oprav > $strop && '' !== $ft ) {
+			$hodi = (array) $wpdb->get_col( $wpdb->prepare( "SELECT id FROM {$t} WHERE aktivni=1 AND typ='oprava' AND MATCH(hledat) AGAINST (%s IN BOOLEAN MODE) ORDER BY MATCH(hledat) AGAINST (%s IN BOOLEAN MODE) DESC LIMIT 50", $ft, $ft ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$poradi = array_flip( array_map( 'intval', $hodi ) );
+			usort(
+				$opravy,
+				function ( $a, $b ) use ( $poradi ) {
+					$pa = isset( $poradi[ (int) $a['id'] ] ) ? $poradi[ (int) $a['id'] ] : 1000000 - (int) $a['id'];
+					$pb = isset( $poradi[ (int) $b['id'] ] ) ? $poradi[ (int) $b['id'] ] : 1000000 - (int) $b['id'];
+					return $pa <=> $pb;
+				}
+			);
+		}
+		foreach ( $opravy as $r ) {
+			if ( $delka_oprav > $strop && $rozpocet - $zbyva + mb_strlen( $r['text'] ) + mb_strlen( $r['nazev'] ) + 110 > $strop ) {
+				continue;
+			}
 			$pridej( $r );
 		}
 		$celkem = (int) $wpdb->get_var( "SELECT COALESCE(SUM(CHAR_LENGTH(text) + CHAR_LENGTH(nazev) + 40),0) FROM {$t} WHERE aktivni=1 AND typ<>'oprava'" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
@@ -608,7 +635,6 @@ class SWC_Znalosti {
 			}
 			return $out;
 		}
-		$ft = self::dotaz_fulltext( $dotaz );
 		if ( '' === $ft ) {
 			return $out;
 		}

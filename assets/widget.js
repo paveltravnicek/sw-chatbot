@@ -242,7 +242,15 @@
 			var d = { token: token, konverzace: st.konv, historie: historie(), stranka: stranka(), souhlas: f.elements.souhlas.checked ? 1 : 0 };
 			[ 'jmeno', 'email', 'zprava', 'web' ].forEach( function ( k ) { d[ k ] = ( f.elements[ k ] && f.elements[ k ].value ) || ''; } );
 			odeslat.disabled = true; chyba.textContent = '';
-			api( 'formular', d ).then( function ( r ) {
+			// Vypršelý token (okno otevřené hodiny, odeslání dřív, než doběhl start): vzít nový a poslat ještě jednou.
+			function odesli( znovu ) {
+				d.token = token;
+				return api( 'formular', d ).then( function ( r ) {
+					if ( r && r.stav === 'token' && ! znovu ) { return start( true ).then( function () { return token ? odesli( true ) : r; } ); }
+					return r;
+				} );
+			}
+			odesli( false ).then( function ( r ) {
 				odeslat.disabled = false;
 				if ( r && r.ok ) {
 					foot.innerHTML = ''; panel.classList.remove( 'is-form', 'no-hist' ); stavText.textContent = T.podnadpis; obalka( rezim === 'chat' );
@@ -264,7 +272,15 @@
 		vstup.value = ''; vyska();
 		st.zpravy.push( { r: 'u', t: t } ); ceka = true; uloz(); vykresli();
 		btnSend.disabled = true;
-		api( 'zprava', { token: token, konverzace: st.konv, stranka: stranka(), text: t, historie: hist } ).then( function ( r ) {
+		// Vypršelý token (okno otevřené hodiny, odeslání dřív, než doběhl start): vzít nový a zprávu poslat
+		// ještě jednou – návštěvník o ni nepřijde a nemusí načítat stránku.
+		function odesli( znovu ) {
+			return api( 'zprava', { token: token, konverzace: st.konv, stranka: stranka(), text: t, historie: hist } ).then( function ( r ) {
+				if ( r && r.stav === 'token' && ! znovu ) { return start( true ).then( function () { return token ? odesli( true ) : r; } ); }
+				return r;
+			} );
+		}
+		odesli( false ).then( function ( r ) {
 			ceka = false; btnSend.disabled = false;
 			if ( r && r.ok && ( r.stav === 'ok' || r.stav === 'nevim' ) ) {
 				var nevim = r.stav === 'nevim';
@@ -282,7 +298,6 @@
 				if ( r.zamceno ) { rezim = 'formular'; formular( '' ); } else { vstup.focus(); }
 				return;
 			}
-			if ( r && r.stav === 'token' ) { start( true ); }
 			// Krátký výpadek (AI neodpověděla, spojení): chat zůstává, s nabídkou e-mailu.
 			if ( r && r.stav === 'nedostupne' ) { st.zpravy.push( { r: 'a', t: r.hlaska || T.vypadek, sys: 1, nab: 1 } ); uloz(); vykresli(); vstup.focus(); return; }
 			uloz(); vykresli();

@@ -107,8 +107,65 @@ class SWC_Frontend {
 		return is_array( $j ) ? $j : array();
 	}
 
+	/**
+	 * IP návštěvníka pro limity. Za proxy na stejném serveru (Varnish, nginx) je REMOTE_ADDR adresa
+	 * té proxy a za Cloudflarem adresa Cloudflaru – limity „na IP“ by pak sdíleli všichni návštěvníci
+	 * webu. Hlavičkám se věří jen tehdy, když požadavek opravdu přišel od proxy: z lokální adresy
+	 * (pak poslední adresa z X-Forwarded-For – tu doplnila proxy, ne návštěvník), nebo z rozsahu
+	 * Cloudflaru (CF-Connecting-IP). Jinak by si IP mohl kdokoli podvrhnout. Jde přepsat filtrem swc_ip.
+	 */
 	private static function ip() {
-		return isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
+		$h = function ( $k ) {
+			return isset( $_SERVER[ $k ] ) ? trim( sanitize_text_field( wp_unslash( $_SERVER[ $k ] ) ) ) : '';
+		};
+		$ip = $h( 'REMOTE_ADDR' );
+		$lokalni = '' !== $ip && false !== filter_var( $ip, FILTER_VALIDATE_IP ) && false === filter_var( $ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE );
+		if ( $lokalni ) {
+			$kandidati = array_reverse( array_map( 'trim', explode( ',', $h( 'HTTP_X_FORWARDED_FOR' ) ) ) );
+			$kandidati[] = $h( 'HTTP_X_REAL_IP' );
+			foreach ( $kandidati as $k ) {
+				if ( false !== filter_var( $k, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE ) ) {
+					$ip = $k;
+					break;
+				}
+			}
+		}
+		$cf = $h( 'HTTP_CF_CONNECTING_IP' );
+		if ( '' !== $cf && false !== filter_var( $cf, FILTER_VALIDATE_IP ) && self::je_cloudflare( $ip ) ) {
+			$ip = $cf;
+		}
+		return (string) apply_filters( 'swc_ip', $ip );
+	}
+
+	/** Leží adresa v rozsazích Cloudflaru? (https://www.cloudflare.com/ips/, mění se zřídka) */
+	private static function je_cloudflare( $ip ) {
+		$a = @inet_pton( (string) $ip ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+		if ( false === $a ) {
+			return false;
+		}
+		$rozsahy = array(
+			'173.245.48.0/20', '103.21.244.0/22', '103.22.200.0/22', '103.31.4.0/22', '141.101.64.0/18', '108.162.192.0/18',
+			'190.93.240.0/20', '188.114.96.0/20', '197.234.240.0/22', '198.41.128.0/17', '162.158.0.0/15', '104.16.0.0/13',
+			'104.24.0.0/14', '172.64.0.0/13', '131.0.72.0/22', '2400:cb00::/32', '2606:4700::/32', '2803:f800::/32',
+			'2405:b500::/32', '2405:8100::/32', '2a06:98c0::/29', '2c0f:f248::/32',
+		);
+		foreach ( $rozsahy as $r ) {
+			list( $sit, $bity ) = explode( '/', $r );
+			$b = inet_pton( $sit );
+			if ( strlen( $a ) !== strlen( $b ) ) {
+				continue;
+			}
+			$bity  = (int) $bity;
+			$bajtu = intdiv( $bity, 8 );
+			$zbyt  = $bity % 8;
+			if ( substr( $a, 0, $bajtu ) !== substr( $b, 0, $bajtu ) ) {
+				continue;
+			}
+			if ( 0 === $zbyt || ( ( ord( $a[ $bajtu ] ) ^ ord( $b[ $bajtu ] ) ) & ( 0xFF << ( 8 - $zbyt ) ) & 0xFF ) === 0 ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/** Hash IP – Agentovi ani do databáze nejde skutečná adresa. */
@@ -204,6 +261,7 @@ class SWC_Frontend {
 		self::bez_cache();
 		$in = self::vstup();
 		$relace = self::relace();
+		SWC_Licence::obnov_kdyz_neplatna();
 		wp_send_json(
 			array(
 				'ok'    => true,
@@ -218,7 +276,8 @@ class SWC_Frontend {
 		$in = self::vstup();
 		$texty = SWC_Vzhled::texty();
 		if ( ! self::token_ok( isset( $in['token'] ) ? $in['token'] : '' ) ) {
-			wp_send_json( array( 'ok' => false, 'stav' => 'token', 'hlaska' => 'Platnost okna vypršela, načtěte prosím stránku znovu.' ) );
+			// Widget si při tomhle stavu vezme nový token a zprávu pošle ještě jednou sám; hláška je až pro druhý neúspěch.
+			wp_send_json( array( 'ok' => false, 'stav' => 'token', 'hlaska' => 'Chat se nepodařilo spustit. Zkontrolujte prosím, že má prohlížeč povolené cookies, a načtěte stránku znovu.' ) );
 		}
 		if ( ! self::limit( 'zprava|' . self::ip_hash(), 20, MINUTE_IN_SECONDS ) ) {
 			wp_send_json( array( 'ok' => false, 'stav' => 'limit', 'hlaska' => 'Píšete příliš rychle, zkuste to prosím za chvíli.' ) );
@@ -229,9 +288,20 @@ class SWC_Frontend {
 		}
 		$konv = SWC_Konverzace::klic( self::relace(), isset( $in['konverzace'] ) ? $in['konverzace'] : '' );
 		$stranka = isset( $in['stranka'] ) ? (string) $in['stranka'] : '';
+		SWC_Licence::obnov_kdyz_neplatna();
 		if ( ! self::bot_bezi( self::rozbehla( isset( $in['historie'] ) ? $in['historie'] : array() ) ) ) {
 			do_action( 'swc_po_zprave', $konv, $dotaz, 'offline', '', $stranka );
 			wp_send_json( array( 'ok' => true, 'stav' => 'offline', 'formular' => true, 'hlaska' => $texty['offline'] ) );
+		}
+		$historie = self::historie( isset( $in['historie'] ) ? $in['historie'] : array() );
+		// Doplňující dotaz („a kolik to stojí?“) sám o sobě neříká, o čem je řeč: úryvky se hledají
+		// i podle předchozího dotazu návštěvníka. Projeví se jen u bází, které se nevejdou celé.
+		$predchozi = '';
+		foreach ( array_reverse( $historie ) as $z ) {
+			if ( 'user' === $z['role'] && $z['text'] !== $dotaz ) {
+				$predchozi = mb_substr( $z['text'], 0, 300 );
+				break;
+			}
 		}
 		$odp = SWC_Agent::post(
 			'chat',
@@ -239,8 +309,8 @@ class SWC_Frontend {
 				'licence_key' => SWC_Licence::klic(),
 				'domain'      => SWC_Agent::domena(),
 				'dotaz'       => $dotaz,
-				'historie'    => self::historie( isset( $in['historie'] ) ? $in['historie'] : array() ),
-				'uryvky'      => SWC_Znalosti::vyber( $dotaz ),
+				'historie'    => $historie,
+				'uryvky'      => SWC_Znalosti::vyber( $dotaz, SWC_Znalosti::VSTUP_ZNAKU, $predchozi ),
 				'nastaveni'   => SWC_Nastaveni::pro_agenta(),
 				'relace'      => substr( hash( 'sha256', self::relace() ), 0, 32 ),
 				'ip'          => self::ip_hash(),
@@ -281,7 +351,7 @@ class SWC_Frontend {
 			wp_send_json( array( 'ok' => false, 'hlaska' => $h ) );
 		};
 		if ( ! self::token_ok( isset( $in['token'] ) ? $in['token'] : '' ) ) {
-			$chyba( 'Platnost okna vypršela, načtěte prosím stránku znovu.' );
+			wp_send_json( array( 'ok' => false, 'stav' => 'token', 'hlaska' => 'Zprávu se nepodařilo odeslat. Zkontrolujte prosím, že má prohlížeč povolené cookies, a zkuste to znovu.' ) );
 		}
 		// Honeypot: robot vyplní skryté pole – tváříme se, že prošlo, ale nic neposíláme.
 		if ( ! empty( $in['web'] ) ) {

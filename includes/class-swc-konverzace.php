@@ -211,6 +211,14 @@ class SWC_Konverzace {
 		$wpdb->update( self::tabulka(), array( 'oprava_id' => (int) $oprava_id ), array( 'id' => (int) $id ) );
 	}
 
+	/** Oprava ve Znalostech byla smazána: výměny, které na ni odkazovaly, jdou zase opravit. */
+	public static function zrus_opravu( $oprava_id ) {
+		global $wpdb;
+		if ( (int) $oprava_id > 0 ) {
+			$wpdb->update( self::tabulka(), array( 'oprava_id' => 0 ), array( 'oprava_id' => (int) $oprava_id ) );
+		}
+	}
+
 	public static function smaz_konverzaci( $konverzace ) {
 		global $wpdb;
 		$wpdb->delete( self::tabulka(), array( 'konverzace' => substr( preg_replace( '/[^a-f0-9]/', '', (string) $konverzace ), 0, 32 ) ) );

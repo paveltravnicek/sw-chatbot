@@ -249,6 +249,7 @@
 .swc-licence-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
 .swc-wrap .swc-input--klic { max-width: 360px; font-family: Consolas, Monaco, monospace; letter-spacing: 0.03em; }
 .swc-licence-overit { margin-top: 0.8rem; }
+.swc-licence-odebrat { margin-top: 0.9rem; }
 
 .swc-vyuziti { margin: 0 0 0.6rem; font-size: 1rem; }
 .swc-bar { height: 10px; border-radius: 99px; background: var(--swc-line); overflow: hidden; margin-bottom: 0.7rem; }

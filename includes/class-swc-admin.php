@@ -112,7 +112,22 @@ class SWC_Admin {
 
 	public function handle_klic() {
 		self::opravneni( 'swc_klic' );
-		$klic = isset( $_POST['klic'] ) ? sanitize_text_field( wp_unslash( $_POST['klic'] ) ) : '';
+		$klic = isset( $_POST['klic'] ) ? strtoupper( preg_replace( '/[^A-Za-z0-9-]/', '', sanitize_text_field( wp_unslash( $_POST['klic'] ) ) ) ) : '';
+		$stary = SWC_Licence::klic();
+		if ( '' !== $stary && '' === $klic && empty( $_POST['odebrat'] ) ) {
+			// Prázdné pole u „Změnit klíč“ dřív klíč bez varování odebralo (a chatbot přestal odpovídat).
+			self::zpet( 'vyuziti', 'Zadejte nový licenční klíč. Stávající klíč zůstává.', 'warn' );
+		}
+		if ( '' !== $stary && '' !== $klic && $klic !== $stary ) {
+			// Nový klíč se nejdřív ověří: překlep nesmí vyřadit fungující licenci.
+			$odp = SWC_Agent::post( 'stav', array( 'licence_key' => $klic, 'domain' => SWC_Agent::domena() ) );
+			if ( null === $odp ) {
+				self::zpet( 'vyuziti', 'Nový klíč se teď nepodařilo ověřit (spojení se Smart Websites selhalo). Stávající klíč zůstává, zkuste to prosím za chvíli.', 'warn' );
+			}
+			if ( isset( $odp['stav'], $odp['duvod'] ) && 'bez_licence' === $odp['stav'] && in_array( $odp['duvod'], array( 'klic', 'domena' ), true ) ) {
+				self::zpet( 'vyuziti', 'klic' === $odp['duvod'] ? 'Zadaný licenční klíč neexistuje – zkontrolujte, že je opsaný přesně. Stávající klíč zůstává.' : 'Zadaný licenční klíč patří jiné doméně než ' . SWC_Agent::domena() . '. Stávající klíč zůstává.', 'warn' );
+			}
+		}
 		$s = SWC_Licence::nastav_klic( $klic );
 		if ( '' === $s['klic'] ) {
 			self::zpet( 'vyuziti', 'Licenční klíč odebrán.' );
@@ -834,12 +849,17 @@ class SWC_Admin {
 	}
 
 	private function tab_vyuziti() {
+		// Nabídka změn nese i čerstvý stav licence – stránka tak ukazuje to, co platí teď (po objednávce,
+		// zaplacení, uložení karty), ne stav z posledního check-inu, který může být hodiny starý.
+		$zmeny = '' !== SWC_Licence::klic() ? self::nabidka_zmen() : null;
+		if ( $zmeny && isset( $zmeny['stav'] ) && is_array( $zmeny['stav'] ) ) {
+			SWC_Licence::zapis_stav( $zmeny['stav'] );
+		}
 		$s = SWC_Licence::get();
 		$v = $s['vyuziti'];
 		$pct = ( ! empty( $v['limit'] ) ) ? min( 100, (int) round( $v['pouzito'] / $v['limit'] * 100 ) ) : 0;
 		list( $pill, $pill_mod ) = SWC_Licence::pill();
 		$zk = SWC_Nastaveni_Zkousky::get();
-		$zmeny = '' !== $s['klic'] ? self::nabidka_zmen() : null;
 		?>
 		<?php if ( '' === $s['klic'] ) : ?>
 		<div class="swc-card swc-card--zkouska">
@@ -897,6 +917,13 @@ class SWC_Admin {
 					<input type="hidden" name="action" value="swc_overit">
 					<?php wp_nonce_field( 'swc_overit', 'swc_nonce' ); ?>
 					<button type="submit" class="button swc-btn">Ověřit teď</button>
+				</form>
+				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="swc-licence-odebrat" onsubmit="return window.confirm('Opravdu odebrat licenční klíč? Chatbot přestane odpovídat a návštěvníkům nabídne jen kontaktní formulář.');">
+					<input type="hidden" name="action" value="swc_klic">
+					<input type="hidden" name="klic" value="">
+					<input type="hidden" name="odebrat" value="1">
+					<?php wp_nonce_field( 'swc_klic', 'swc_nonce' ); ?>
+					<button type="submit" class="button-link button-link-delete">Odebrat licenční klíč</button>
 				</form>
 			<?php endif; ?>
 		</div>

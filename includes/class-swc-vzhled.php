@@ -112,6 +112,9 @@ class SWC_Vzhled {
 	/** Barva textu na barevném pozadí (bílá, nebo tmavá u světlých barev) kvůli kontrastu. */
 	public static function barva_textu( $hex ) {
 		$hex = ltrim( (string) $hex, '#' );
+		if ( 3 === strlen( $hex ) ) {   // zkrácený zápis (#fc0) – jinak by světlá barva dostala bílý text
+			$hex = $hex[0] . $hex[0] . $hex[1] . $hex[1] . $hex[2] . $hex[2];
+		}
 		if ( 6 !== strlen( $hex ) ) {
 			return '#ffffff';
 		}
