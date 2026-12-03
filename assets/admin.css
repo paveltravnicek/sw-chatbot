@@ -397,7 +397,8 @@
 .swc-wrap .swc-obd-btn:focus-visible { outline: 2px solid var(--swc-blue-2); outline-offset: 2px; }
 .swc-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; }
 .swc-tiles[hidden] { display: none; }
-.swc-tile { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 20px 18px 18px; border: 1px solid var(--swc-line); border-radius: 14px; background: #fff; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+/* subgrid: řádky (název, popis, cena, jednotka, zprávy) sdílí celá řada dlaždic – ceny jsou v jedné rovině i při různě dlouhých popisech */
+.swc-tile { position: relative; display: grid; grid-row: span 5; grid-template-rows: subgrid; row-gap: 2px; align-content: start; padding: 20px 18px 18px; border: 1px solid var(--swc-line); border-radius: 14px; background: #fff; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
 .swc-tile:hover { border-color: var(--swc-blue-2); }
 .swc-tile.is-selected { border-color: var(--swc-blue); box-shadow: 0 0 0 2px var(--swc-blue); }
 .swc-tile.is-current { background: #f6f9fd; }
@@ -409,6 +410,7 @@
 .swc-tile-badge--hl { background: var(--swc-blue); color: #fff; }
 .swc-tile-name { font-size: 1.15rem; font-weight: 700; color: #1d2327; }
 .swc-tile-desc { color: var(--swc-muted); font-size: 0.85rem; line-height: 1.4; margin-bottom: 4px; }
+.swc-tile-desc:empty { display: block; }
 .swc-tile-price { margin-top: 8px; font-size: 1.6rem; font-weight: 800; line-height: 1.1; color: #1d2327; }
 .swc-tile-unit { color: var(--swc-muted); font-size: 0.82rem; }
 .swc-tile-msgs { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--swc-line); font-size: 0.88rem; }

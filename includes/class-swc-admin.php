@@ -188,6 +188,7 @@ class SWC_Admin {
 				'ico'         => isset( $_POST['ico'] ) ? preg_replace( '/\D/', '', (string) wp_unslash( $_POST['ico'] ) ) : '', // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
 				'email'       => $email,
 				'souhlas'     => empty( $_POST['souhlas'] ) ? 0 : 1,
+				'kupon'       => isset( $_POST['kupon'] ) ? sanitize_text_field( wp_unslash( $_POST['kupon'] ) ) : '',
 			),
 			30
 		);
@@ -734,7 +735,7 @@ class SWC_Admin {
 										<span class="swc-tile-badge swc-tile-badge--hl"><?php echo esc_html( (string) $v['stitek'] ); ?></span>
 									<?php endif; ?>
 									<span class="swc-tile-name"><?php echo esc_html( (string) $v['nazev'] ); ?></span>
-									<?php if ( ! empty( $v['popis'] ) ) : ?><span class="swc-tile-desc"><?php echo esc_html( (string) $v['popis'] ); ?></span><?php endif; ?>
+									<span class="swc-tile-desc"><?php echo esc_html( (string) ( isset( $v['popis'] ) ? $v['popis'] : '' ) ); ?></span>
 									<span class="swc-tile-price"><?php echo esc_html( isset( $v['cena_text'] ) ? (string) $v['cena_text'] : number_format_i18n( (float) $v['cena'] ) . ' Kč' ); ?></span>
 									<span class="swc-tile-unit">bez DPH / <?php echo 'rok' === $o ? 'rok' : 'měsíc'; ?></span>
 									<span class="swc-tile-msgs"><?php echo esc_html( number_format_i18n( (int) $v['zprav'] ) ); ?> zpráv měsíčně</span>
@@ -753,6 +754,8 @@ class SWC_Admin {
 							<label class="swc-label" for="swc-obj-email">Vaše e-mailová adresa</label>
 							<input type="email" id="swc-obj-email" name="email" class="swc-input" value="<?php echo esc_attr( SWC_Nastaveni::get()['email'] ); ?>" required autocomplete="email">
 							<p class="description">Pokud jste už naším klientem, výzva k platbě přijde na vaši fakturační e-mailovou adresu.</p>
+							<label class="swc-label" for="swc-obj-kupon">Slevový kód (nepovinné)</label>
+							<input type="text" id="swc-obj-kupon" name="kupon" class="swc-input" maxlength="40" autocomplete="off">
 							<label class="swc-checkbox"><input type="checkbox" name="souhlas" value="1" required><span>Souhlasím s <a href="<?php echo esc_url( ! empty( $n['op_url'] ) ? (string) $n['op_url'] : 'https://smart-websites.cz/obchodni-podminky/' ); ?>" target="_blank" rel="noopener">obchodními podmínkami</a>.</span></label>
 						</div>
 						<div class="swc-actions swc-actions--odsazene"><button type="submit" class="button button-primary swc-btn" id="swc-zmena-btn">Objednat balíček</button></div>
