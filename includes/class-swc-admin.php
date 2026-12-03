@@ -143,6 +143,12 @@ class SWC_Admin {
 		self::zpet( 'vyuziti', isset( $r['message'] ) && '' !== $r['message'] ? $r['message'] : 'Zkušební období se nepodařilo spustit.', 'warn' );
 	}
 
+	/** Odkaz vede na Agenta (stránky platby kartou) – nic jiného plugin z odpovědi neotevře. */
+	private static function je_agent_url( $url ) {
+		$agent = strtolower( (string) wp_parse_url( (string) apply_filters( 'swc_agent_url', SWC_AGENT_URL ), PHP_URL_HOST ) );
+		return '' !== $agent && strtolower( (string) wp_parse_url( $url, PHP_URL_HOST ) ) === $agent && preg_match( '#^https?://#i', $url );
+	}
+
 	/** Změna balíčku: o ceně, doplatku i tom, od kdy změna platí, rozhoduje Agent (plugin ukáže jeho náhled). */
 	public function handle_zmena() {
 		self::opravneni( 'swc_zmena' );
@@ -189,6 +195,8 @@ class SWC_Admin {
 				'email'       => $email,
 				'souhlas'     => empty( $_POST['souhlas'] ) ? 0 : 1,
 				'kupon'       => isset( $_POST['kupon'] ) ? sanitize_text_field( wp_unslash( $_POST['kupon'] ) ) : '',
+				'platba'      => ( isset( $_POST['platba'] ) && 'karta' === $_POST['platba'] ) ? 'karta' : 'vyzva',
+				'zpet'        => self::odkaz( 'vyuziti' ),
 			),
 			30
 		);
@@ -196,6 +204,11 @@ class SWC_Admin {
 			self::zpet( 'vyuziti', 'Spojení se serverem chatbota se nepodařilo. Zkuste to prosím za chvíli.', 'warn' );
 		}
 		SWC_Licence::instance()->checkin();
+		// Automatická platba kartou: dál na stránku Agenta se souhlasem a uložením karty (Stripe).
+		if ( ! empty( $odp['ok'] ) && ! empty( $odp['karta_url'] ) && self::je_agent_url( (string) $odp['karta_url'] ) ) {
+			wp_redirect( (string) $odp['karta_url'] ); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect -- jen na adresu Agenta (je_agent_url)
+			exit;
+		}
 		$zprava = isset( $odp['message'] ) ? sanitize_text_field( (string) $odp['message'] ) : '';
 		self::zpet( 'vyuziti', '' !== $zprava ? $zprava : 'Objednávku se nepodařilo odeslat.', ! empty( $odp['ok'] ) ? 'ok' : 'warn' );
 	}
@@ -671,6 +684,7 @@ class SWC_Admin {
 				'licence_key' => SWC_Licence::klic(),
 				'domain'      => SWC_Agent::domena(),
 				'akce'        => 'nabidka',
+				'zpet'        => self::odkaz( 'vyuziti' ),
 			),
 			8
 		);
@@ -712,7 +726,7 @@ class SWC_Admin {
 			<div class="swc-card-head">
 				<div class="swc-card-head-text">
 					<h2><?php echo $objednano ? 'Změnit balíček' : 'Objednat balíček'; ?></h2>
-					<p class="swc-card-sub"><?php echo $objednano ? 'Větší balíček platí hned a doplatíte jen rozdíl za zbytek období. Menší balíček a přechod mezi měsíční a roční platbou platí od dalšího období.' : 'Chatbot poběží dál ve zkušebním období. Po zaplacení výzvy k platbě se licence změní na objednaný balíček.'; ?></p>
+					<p class="swc-card-sub"><?php echo $objednano ? 'Větší balíček platí hned a doplatíte jen rozdíl za zbytek období. Menší balíček a přechod mezi měsíční a roční platbou platí od dalšího období.' : 'Chatbot poběží dál ve zkušebním období. Po první platbě se licence změní na objednaný balíček.'; ?></p>
 				</div>
 			</div>
 			<?php if ( ! $volby ) : ?>
@@ -765,15 +779,56 @@ class SWC_Admin {
 							<p class="description">Fakturační údaje doplníme z ARES.</p>
 							<label class="swc-label" for="swc-obj-email">Vaše e-mailová adresa</label>
 							<input type="email" id="swc-obj-email" name="email" class="swc-input" value="<?php echo esc_attr( SWC_Nastaveni::get()['email'] ); ?>" required autocomplete="email">
-							<p class="description">Pokud jste už naším klientem, výzva k platbě přijde na vaši fakturační e-mailovou adresu.</p>
+							<p class="description">Pokud jste už naším klientem, výzvy k platbě a faktury přijdou na vaši fakturační e-mailovou adresu.</p>
 							<label class="swc-label" for="swc-obj-kupon">Slevový kód (nepovinné)</label>
 							<input type="text" id="swc-obj-kupon" name="kupon" class="swc-input" maxlength="40" autocomplete="off">
+							<?php if ( ! empty( $n['platba']['zapnuto'] ) ) : ?>
+								<?php $dni = isset( $n['platba']['dni'] ) ? (int) $n['platba']['dni'] : 3; ?>
+								<p class="swc-label">Způsob platby</p>
+								<div class="swc-platba" role="radiogroup">
+									<label><input type="radio" name="platba" value="vyzva" checked><span><b>Výzvou k platbě</b><small>Před koncem každého období vám pošleme výzvu e-mailem. Zaplatíte převodem nebo kartou online.</small></span></label>
+									<label><input type="radio" name="platba" value="karta"><span><b>Automaticky kartou</b><small>Cenu strhneme na začátku každého období a předem vás upozorníme e-mailem. Souhlas s přesnou částkou potvrdíte na další stránce, kde také zadáte kartu. Kdykoliv zrušíte.</small></span></label>
+								</div>
+							<?php endif; ?>
 							<label class="swc-checkbox"><input type="checkbox" name="souhlas" value="1" required><span>Souhlasím s <a href="<?php echo esc_url( ! empty( $n['op_url'] ) ? (string) $n['op_url'] : 'https://smart-websites.cz/obchodni-podminky/' ); ?>" target="_blank" rel="noopener">obchodními podmínkami</a>.</span></label>
 						</div>
 						<div class="swc-actions swc-actions--odsazene"><button type="submit" class="button button-primary swc-btn" id="swc-zmena-btn">Objednat balíček</button></div>
 					<?php endif; ?>
 				</form>
 			<?php endif; ?>
+		</div>
+		<?php
+		if ( $objednano && is_array( $n ) && ! empty( $n['platba'] ) && is_array( $n['platba'] ) ) {
+			$this->karta_platba( $n['platba'] );
+		}
+	}
+
+	/** Karta „Platba“: výzvou / automaticky kartou, odkazy na stránky Agenta (nastavení, změna a zrušení karty). */
+	private function karta_platba( array $p ) {
+		$karta = isset( $p['typ'] ) && 'karta' === $p['typ'];
+		if ( ! $karta && empty( $p['nastavit_url'] ) && empty( $p['text'] ) ) {
+			return;
+		}
+		$odkaz = function ( $k ) use ( $p ) {
+			return ( ! empty( $p[ $k ] ) && self::je_agent_url( (string) $p[ $k ] ) ) ? (string) $p[ $k ] : '';
+		};
+		?>
+		<div class="swc-card" id="swc-platba">
+			<div class="swc-card-head">
+				<div class="swc-card-head-text">
+					<h2>Platba</h2>
+					<p class="swc-card-sub"><?php echo esc_html( isset( $p['text'] ) ? (string) $p['text'] : '' ); ?></p>
+				</div>
+			</div>
+			<div class="swc-actions">
+				<?php if ( $karta ) : ?>
+					<?php if ( $odkaz( 'zmenit_url' ) ) : ?><a class="button button-secondary" href="<?php echo esc_url( $odkaz( 'zmenit_url' ) ); ?>">Změnit kartu</a><?php endif; ?>
+					<?php if ( $odkaz( 'zrusit_url' ) ) : ?><a class="button button-link-delete" href="<?php echo esc_url( $odkaz( 'zrusit_url' ) ); ?>">Zrušit automatickou platbu</a><?php endif; ?>
+				<?php elseif ( $odkaz( 'nastavit_url' ) ) : ?>
+					<a class="button <?php echo empty( $p['ceka'] ) ? 'button-secondary' : 'button-primary'; ?>" href="<?php echo esc_url( $odkaz( 'nastavit_url' ) ); ?>"><?php echo empty( $p['ceka'] ) ? 'Platit automaticky kartou' : 'Dokončit nastavení karty'; ?></a>
+					<?php if ( empty( $p['ceka'] ) ) : ?><span class="description">Cenu strhneme na začátku každého období a předem vás upozorníme e-mailem. Kdykoliv zrušíte.</span><?php endif; ?>
+				<?php endif; ?>
+			</div>
 		</div>
 		<?php
 	}

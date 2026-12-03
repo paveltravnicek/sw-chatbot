@@ -420,3 +420,12 @@
 .swc-actions--odsazene { margin-top: 22px; }
 .swc-uspora { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: #e6f6ee; color: #1d7a52; font-size: 0.78em; font-weight: 800; }
 .swc-wrap .swc-obd-btn[aria-pressed="true"] .swc-uspora { background: rgba(255, 255, 255, 0.25); color: #fff; }
+
+/* Způsob platby u objednávky (výzva / automaticky kartou) */
+.swc-platba { display: grid; gap: 8px; margin: 4px 0 6px; }
+.swc-platba label { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--swc-line); border-radius: 10px; cursor: pointer; background: #fff; }
+.swc-platba label:has(input:checked) { border-color: #2271b1; box-shadow: 0 0 0 1px #2271b1; }
+.swc-platba input { margin-top: 3px; }
+.swc-platba span { display: grid; gap: 2px; }
+.swc-platba small { color: #646970; font-size: 12.5px; line-height: 1.45; }
+#swc-platba .swc-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
